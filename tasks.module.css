@@ -1,0 +1,240 @@
+.root {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 20px;
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+	box-sizing: border-box;
+	overflow: auto;
+}
+
+.header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.counts {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.composer {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	max-width: 720px;
+	width: 100%;
+}
+
+.composerRow {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.titleInput {
+	flex: 1;
+	min-width: 0;
+}
+
+.board {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(220px, 1fr));
+	gap: 14px;
+	align-items: start;
+	flex: 1;
+	min-height: 0;
+}
+
+@media (max-width: 760px) {
+	.board {
+		grid-template-columns: 1fr;
+	}
+}
+
+.column {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 12px;
+	border-radius: 10px;
+	border: 1px solid var(--semantic-color-border-secondary, rgba(128, 128, 128, 0.2));
+	background: var(--semantic-color-background-fill-secondary, rgba(128, 128, 128, 0.05));
+	min-height: 160px;
+	transition:
+		border-color 120ms ease,
+		background-color 120ms ease;
+}
+
+.columnDropActive {
+	border-color: var(--semantic-color-border-accent, currentColor);
+	background: var(--semantic-color-background-fill-tertiary, rgba(128, 128, 128, 0.12));
+}
+
+.columnHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 0 2px;
+}
+
+.columnTitle {
+	font-weight: 600;
+}
+
+.columnList {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.columnEmpty {
+	opacity: 0.55;
+	padding: 12px 4px;
+	font-size: 0.9em;
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 12px;
+	border-radius: 8px;
+	border: 1px solid var(--semantic-color-border-secondary, rgba(128, 128, 128, 0.22));
+	background: var(--semantic-color-background-canvas, transparent);
+}
+
+.cardDraggable {
+	cursor: grab;
+}
+
+.cardDraggable:active {
+	cursor: grabbing;
+}
+
+.cardDone {
+	opacity: 0.72;
+}
+
+.cardBody {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.cardTitleRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.cardTitle {
+	word-break: break-word;
+	font-weight: 500;
+}
+
+.cardTitleDone {
+	text-decoration: line-through;
+}
+
+.cardNotesToggle {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 6px;
+	margin-top: 2px;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--semantic-color-text-secondary, inherit);
+	opacity: 0.8;
+	font: inherit;
+	font-size: 0.82em;
+	cursor: pointer;
+}
+
+.cardNotesToggle:hover {
+	opacity: 1;
+	background: var(--semantic-color-background-fill-secondary, rgba(128, 128, 128, 0.12));
+}
+
+.cardNotes {
+	opacity: 0.82;
+	white-space: pre-wrap;
+	word-break: break-word;
+	font-size: 0.88em;
+	padding: 6px 8px;
+	border-radius: 6px;
+	background: var(--semantic-color-background-fill-secondary, rgba(128, 128, 128, 0.08));
+}
+
+.cardFooter {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	padding-top: 4px;
+	border-top: 1px solid var(--semantic-color-border-secondary, rgba(128, 128, 128, 0.14));
+}
+
+.cardMoveGroup {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.cardActions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	margin-left: auto;
+}
+
+.editForm {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.editMetaRow {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.editActions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
+.railBtn {
+	width: 100%;
+	justify-content: flex-start;
+}
+
+.railLabel {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Hide the seeded Tasks list row in the root list so "Tasks" is not duplicated below the rail header. */
+:global(li:has([data-tasks-dup-row])) {
+	display: none;
+}
