@@ -125,12 +125,22 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 	const [draggingId, setDraggingId] = useState<TaskId | null>(null);
 	const [dropColumn, setDropColumn] = useState<TaskStatus | null>(null);
 	const [expandedNotes, setExpandedNotes] = useState<ReadonlySet<string>>(() => new Set());
+	const [collapsedColumns, setCollapsedColumns] = useState<ReadonlySet<TaskStatus>>(() => new Set());
 
 	function toggleNotes(taskId: string) {
 		setExpandedNotes((prev) => {
 			const next = new Set(prev);
 			if (next.has(taskId)) next.delete(taskId);
 			else next.add(taskId);
+			return next;
+		});
+	}
+
+	function toggleColumn(status: TaskStatus) {
+		setCollapsedColumns((prev) => {
+			const next = new Set(prev);
+			if (next.has(status)) next.delete(status);
+			else next.add(status);
 			return next;
 		});
 	}
@@ -321,228 +331,240 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 					const prevStatus = colIndex > 0 ? STATUS_ORDER[colIndex - 1] : undefined;
 					const nextStatus = colIndex < STATUS_ORDER.length - 1 ? STATUS_ORDER[colIndex + 1] : undefined;
 					const isDropTarget = dropColumn === col.status;
+					const isCollapsed = collapsedColumns.has(col.status);
 
 					return (
 						<section
 							key={col.status}
 							aria-label={t(col.labelKey)}
-							className={`${styles.column} ${isDropTarget ? styles.columnDropActive : ""}`}
+							className={`${styles.column} ${isCollapsed ? styles.columnCollapsed : ""} ${isDropTarget ? styles.columnDropActive : ""}`}
 							data-kanban-column={col.status}
+							data-kanban-collapsed={isCollapsed ? "true" : "false"}
 							onDragOver={(event) => handleDragOver(event, col.status)}
 							onDragLeave={() => {
 								if (dropColumn === col.status) setDropColumn(null);
 							}}
 							onDrop={(event) => handleDrop(event, col.status)}
 						>
-							<div className={styles.columnHeader}>
-								<Text className={styles.columnTitle}>{t(col.labelKey)}</Text>
+							<button
+								type="button"
+								className={styles.columnHeader}
+								aria-expanded={!isCollapsed}
+								data-kanban-column-toggle={col.status}
+								onClick={() => toggleColumn(col.status)}
+							>
+								<span className={styles.columnHeaderLeft}>
+									{isCollapsed ? <ExpandMoreIcon /> : <ExpandLessIcon />}
+									<Text className={styles.columnTitle}>{t(col.labelKey)}</Text>
+								</span>
 								<Chip.Root variant="soft" density="compact" semantic={col.semantic}>
 									<Chip.Label data-kanban-count={col.status}>{columnTasks.length}</Chip.Label>
 								</Chip.Root>
-							</div>
+							</button>
 
-							{columnTasks.length === 0 ? (
-								<Text className={styles.columnEmpty}>{t("emptyColumn")}</Text>
-							) : (
-								<ul className={styles.columnList}>
-									{columnTasks.map((task) => {
-										const isDone = task.status === "done";
-										const isDelegating = delegatingId === task.id;
-										const isEditing = editingId === task.id && write !== undefined;
-										return (
-											<li
-												key={task.id}
-												className={`${styles.card} ${write !== undefined && !isEditing ? styles.cardDraggable : ""} ${isDone && !isEditing ? styles.cardDone : ""}`}
-												draggable={write !== undefined && !isEditing}
-												onDragStart={(event) => handleDragStart(event, task)}
-												onDragEnd={handleDragEnd}
-												data-task-item={task.id}
-												data-task-status={task.status}
-											>
-												{isEditing ? (
-													<form
-														className={styles.editForm}
-														data-task-edit-form={task.id}
-														onKeyDown={handleEditKeyDown}
-														onSubmit={(event) => void handleSaveEdit(event, task)}
-													>
-														<Input
-															data-task-edit-title
-															placeholder={t("addPlaceholder")}
-															value={editTitle}
-															onChange={(event) => setEditTitle(event.target.value)}
-														/>
-														<TextArea
-															data-task-edit-notes
-															placeholder={t("notesPlaceholder")}
-															value={editNotes}
-															onChange={(event) => setEditNotes(event.target.value)}
-															rows={2}
-														/>
-														<div className={styles.editMetaRow}>
-															<SegmentedControl.Root
-																density="compact"
-																value={[editStatus]}
-																onValueChange={(next) => {
-																	const picked = next[0] as TaskStatus | undefined;
-																	if (picked) setEditStatus(picked);
-																}}
-															>
-																<SegmentedControl.Item value="todo">
-																	{t("statusTodo")}
-																</SegmentedControl.Item>
-																<SegmentedControl.Item value="in_progress">
-																	{t("statusInProgress")}
-																</SegmentedControl.Item>
-																<SegmentedControl.Item value="done">
-																	{t("statusDone")}
-																</SegmentedControl.Item>
-															</SegmentedControl.Root>
+							{!isCollapsed &&
+								(columnTasks.length === 0 ? (
+									<Text className={styles.columnEmpty}>{t("emptyColumn")}</Text>
+								) : (
+									<ul className={styles.columnList}>
+										{columnTasks.map((task) => {
+											const isDone = task.status === "done";
+											const isDelegating = delegatingId === task.id;
+											const isEditing = editingId === task.id && write !== undefined;
+											return (
+												<li
+													key={task.id}
+													className={`${styles.card} ${write !== undefined && !isEditing ? styles.cardDraggable : ""} ${isDone && !isEditing ? styles.cardDone : ""}`}
+													draggable={write !== undefined && !isEditing}
+													onDragStart={(event) => handleDragStart(event, task)}
+													onDragEnd={handleDragEnd}
+													data-task-item={task.id}
+													data-task-status={task.status}
+												>
+													{isEditing ? (
+														<form
+															className={styles.editForm}
+															data-task-edit-form={task.id}
+															onKeyDown={handleEditKeyDown}
+															onSubmit={(event) => void handleSaveEdit(event, task)}
+														>
 															<Input
-																data-task-edit-assignee
-																placeholder={t("assigneePlaceholder")}
-																value={editAssignee}
-																onChange={(event) => setEditAssignee(event.target.value)}
+																data-task-edit-title
+																placeholder={t("addPlaceholder")}
+																value={editTitle}
+																onChange={(event) => setEditTitle(event.target.value)}
 															/>
-														</div>
-														<div className={styles.editActions}>
-															<Button
-																type="button"
-																hierarchy="tertiary"
-																density="compact"
-																onClick={cancelEdit}
-															>
-																{t("cancel")}
-															</Button>
-															<Button
-																type="submit"
-																density="compact"
-																data-task-edit-save
-																disabled={editTitle.trim().length === 0 || action.pending}
-																pending={action.pending}
-															>
-																{t("save")}
-															</Button>
-														</div>
-													</form>
-												) : (
-													<>
-														<div className={styles.cardBody}>
-															<div className={styles.cardTitleRow}>
-																<Text
-																	className={`${styles.cardTitle} ${isDone ? styles.cardTitleDone : ""}`}
+															<TextArea
+																data-task-edit-notes
+																placeholder={t("notesPlaceholder")}
+																value={editNotes}
+																onChange={(event) => setEditNotes(event.target.value)}
+																rows={2}
+															/>
+															<div className={styles.editMetaRow}>
+																<SegmentedControl.Root
+																	density="compact"
+																	value={[editStatus]}
+																	onValueChange={(next) => {
+																		const picked = next[0] as TaskStatus | undefined;
+																		if (picked) setEditStatus(picked);
+																	}}
 																>
-																	{task.title}
-																</Text>
-																{task.assignee && (
-																	<Chip.Root variant="outline" density="compact">
-																		<Chip.Label>@{task.assignee}</Chip.Label>
-																	</Chip.Root>
+																	<SegmentedControl.Item value="todo">
+																		{t("statusTodo")}
+																	</SegmentedControl.Item>
+																	<SegmentedControl.Item value="in_progress">
+																		{t("statusInProgress")}
+																	</SegmentedControl.Item>
+																	<SegmentedControl.Item value="done">
+																		{t("statusDone")}
+																	</SegmentedControl.Item>
+																</SegmentedControl.Root>
+																<Input
+																	data-task-edit-assignee
+																	placeholder={t("assigneePlaceholder")}
+																	value={editAssignee}
+																	onChange={(event) => setEditAssignee(event.target.value)}
+																/>
+															</div>
+															<div className={styles.editActions}>
+																<Button
+																	type="button"
+																	hierarchy="tertiary"
+																	density="compact"
+																	onClick={cancelEdit}
+																>
+																	{t("cancel")}
+																</Button>
+																<Button
+																	type="submit"
+																	density="compact"
+																	data-task-edit-save
+																	disabled={editTitle.trim().length === 0 || action.pending}
+																	pending={action.pending}
+																>
+																	{t("save")}
+																</Button>
+															</div>
+														</form>
+													) : (
+														<>
+															<div className={styles.cardBody}>
+																<div className={styles.cardTitleRow}>
+																	<Text
+																		className={`${styles.cardTitle} ${isDone ? styles.cardTitleDone : ""}`}
+																	>
+																		{task.title}
+																	</Text>
+																	{task.assignee && (
+																		<Chip.Root variant="outline" density="compact">
+																			<Chip.Label>@{task.assignee}</Chip.Label>
+																		</Chip.Root>
+																	)}
+																</div>
+																{task.notes && (
+																	<>
+																		<button
+																			type="button"
+																			className={styles.cardNotesToggle}
+																			aria-expanded={expandedNotes.has(task.id)}
+																			data-task-notes-toggle={task.id}
+																			onClick={() => toggleNotes(task.id)}
+																		>
+																			{expandedNotes.has(task.id) ? (
+																				<ExpandLessIcon />
+																			) : (
+																				<ExpandMoreIcon />
+																			)}
+																			<span>{t("addNotes")}</span>
+																		</button>
+																		{expandedNotes.has(task.id) && (
+																			<Text className={styles.cardNotes} data-task-notes={task.id}>
+																				{task.notes}
+																			</Text>
+																		)}
+																	</>
 																)}
 															</div>
-															{task.notes && (
-																<>
-																	<button
-																		type="button"
-																		className={styles.cardNotesToggle}
-																		aria-expanded={expandedNotes.has(task.id)}
-																		data-task-notes-toggle={task.id}
-																		onClick={() => toggleNotes(task.id)}
-																	>
-																		{expandedNotes.has(task.id) ? (
-																			<ExpandLessIcon />
-																		) : (
-																			<ExpandMoreIcon />
+
+															{write !== undefined && (
+																<div className={styles.cardFooter}>
+																	<div className={styles.cardMoveGroup}>
+																		{prevStatus && (
+																			<IconButton
+																				type="button"
+																				hierarchy="tertiary"
+																				density="compact"
+																				aria-label={t("moveLeft")}
+																				data-task-move-left={task.id}
+																				disabled={action.pending}
+																				onClick={() => handleMoveStatus(task, prevStatus)}
+																			>
+																				<ChevronLeftIcon />
+																			</IconButton>
 																		)}
-																		<span>{t("addNotes")}</span>
-																	</button>
-																	{expandedNotes.has(task.id) && (
-																		<Text className={styles.cardNotes} data-task-notes={task.id}>
-																			{task.notes}
-																		</Text>
-																	)}
-																</>
+																		{nextStatus && (
+																			<IconButton
+																				type="button"
+																				hierarchy="tertiary"
+																				density="compact"
+																				aria-label={t("moveRight")}
+																				data-task-move-right={task.id}
+																				disabled={action.pending}
+																				onClick={() => handleMoveStatus(task, nextStatus)}
+																			>
+																				<ChevronRightIcon />
+																			</IconButton>
+																		)}
+																	</div>
+
+																	<div className={styles.cardActions}>
+																		{!isDone && (
+																			<Button
+																				type="button"
+																				hierarchy="tertiary"
+																				density="compact"
+																				data-task-delegate={task.id}
+																				disabled={action.pending}
+																				pending={isDelegating}
+																				onClick={() => void handleDelegate(task)}
+																			>
+																				<SmartToyIcon />
+																				{isDelegating ? t("delegating") : t("delegate")}
+																			</Button>
+																		)}
+																		<IconButton
+																			type="button"
+																			hierarchy="tertiary"
+																			density="compact"
+																			aria-label={t("edit")}
+																			data-task-edit={task.id}
+																			disabled={action.pending}
+																			onClick={() => startEdit(task)}
+																		>
+																			<EditIcon />
+																		</IconButton>
+																		<IconButton
+																			type="button"
+																			hierarchy="tertiary"
+																			density="compact"
+																			aria-label={t("remove")}
+																			data-task-remove={task.id}
+																			disabled={action.pending}
+																			onClick={() => handleRemove(task)}
+																		>
+																			<DeleteIcon />
+																		</IconButton>
+																	</div>
+																</div>
 															)}
-														</div>
-
-														{write !== undefined && (
-															<div className={styles.cardFooter}>
-																<div className={styles.cardMoveGroup}>
-																	{prevStatus && (
-																		<IconButton
-																			type="button"
-																			hierarchy="tertiary"
-																			density="compact"
-																			aria-label={t("moveLeft")}
-																			data-task-move-left={task.id}
-																			disabled={action.pending}
-																			onClick={() => handleMoveStatus(task, prevStatus)}
-																		>
-																			<ChevronLeftIcon />
-																		</IconButton>
-																	)}
-																	{nextStatus && (
-																		<IconButton
-																			type="button"
-																			hierarchy="tertiary"
-																			density="compact"
-																			aria-label={t("moveRight")}
-																			data-task-move-right={task.id}
-																			disabled={action.pending}
-																			onClick={() => handleMoveStatus(task, nextStatus)}
-																		>
-																			<ChevronRightIcon />
-																		</IconButton>
-																	)}
-																</div>
-
-																<div className={styles.cardActions}>
-																	{!isDone && (
-																		<Button
-																			type="button"
-																			hierarchy="tertiary"
-																			density="compact"
-																			data-task-delegate={task.id}
-																			disabled={action.pending}
-																			pending={isDelegating}
-																			onClick={() => void handleDelegate(task)}
-																		>
-																			<SmartToyIcon />
-																			{isDelegating ? t("delegating") : t("delegate")}
-																		</Button>
-																	)}
-																	<IconButton
-																		type="button"
-																		hierarchy="tertiary"
-																		density="compact"
-																		aria-label={t("edit")}
-																		data-task-edit={task.id}
-																		disabled={action.pending}
-																		onClick={() => startEdit(task)}
-																	>
-																		<EditIcon />
-																	</IconButton>
-																	<IconButton
-																		type="button"
-																		hierarchy="tertiary"
-																		density="compact"
-																		aria-label={t("remove")}
-																		data-task-remove={task.id}
-																		disabled={action.pending}
-																		onClick={() => handleRemove(task)}
-																	>
-																		<DeleteIcon />
-																	</IconButton>
-																</div>
-															</div>
-														)}
-													</>
-												)}
-											</li>
-										);
-									})}
-								</ul>
-							)}
+														</>
+													)}
+												</li>
+											);
+										})}
+									</ul>
+								))}
 						</section>
 					);
 				})}
