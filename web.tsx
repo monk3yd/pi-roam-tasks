@@ -4,12 +4,22 @@
 // clickable session links, Coding rail button, mentions, and translations.
 
 import { Button, Chip, IconButton, Input, Text, TextArea } from "@earendil-works/elanor-react";
-import { defineFacet, Translations, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	defineFacet,
+	PI_WORKSPACE,
+	type ThingId,
+	Translations,
+	uuidv7,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	AddIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
+	type Command,
+	command,
 	DeleteIcon,
 	EditIcon,
 	ErrorLine,
@@ -20,12 +30,20 @@ import {
 	type ThingViewProps,
 	thingPage,
 	useAction,
+	useCommand,
+	useHeld,
 	useLinks,
 	useMessages,
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
+import {
+	type SessionPart,
+	SessionParts,
+	type SideCommandsProps,
+	sidePart,
+} from "@earendil-works/pi-roam/v1/web/transcript";
 import { type DragEvent, type FormEvent, type KeyboardEvent, useMemo, useState } from "react";
 import {
 	type Task,
@@ -37,9 +55,34 @@ import {
 	type TaskSource,
 	type TaskStatus,
 } from "./contract.ts";
+import { TasksPane, tasksPaneRoute } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 import styles from "./tasks.module.css";
+
+export const OpenTasksPaneCommand: Command = {
+	id: tasksPlugin.id("open-pane"),
+	title: messages.message("commandOpenPane"),
+	icon: TaskAltIcon,
+};
+
+function TasksSessionCommands({ open }: SideCommandsProps<ConversationKey | undefined>) {
+	useCommand(OpenTasksPaneCommand, () => open(undefined));
+	return null;
+}
+
+const TASKS_SIDE_PARTS: readonly SessionPart[] = [
+	sidePart({
+		token: TasksPane,
+		title: messages.message("view"),
+		icon: TaskAltIcon,
+		component: TasksSidePane,
+		route: tasksPaneRoute,
+		keepMounted: true,
+		opens: "menu",
+		commands: TasksSessionCommands,
+	}),
+];
 
 const TASKS_READ = ["tasks", "repos"] as const;
 const HUB_QUERY = { kind: TaskListKind } as const;
@@ -126,8 +169,28 @@ export default defineFacet((_host, self) => {
 	]);
 
 	thingMention(self, TaskListKind, { title: messages.message("kindTitle"), icon: TaskAltIcon });
+	self.contribute(SessionParts, TASKS_SIDE_PARTS);
+	command(self, OpenTasksPaneCommand);
 	self.contribute(Translations, messages.translations);
 });
+
+function TasksSidePane() {
+	const lists = useThings(PI_WORKSPACE, HUB_QUERY);
+	const list = lists.kind === "ready" ? lists.rows[0] : undefined;
+	if (lists.kind === "loading") return <Text className={styles.columnEmpty}>Loading tasks…</Text>;
+	if (lists.kind === "failed") return <ErrorLine text={lists.error} />;
+	if (!list) return <Text className={styles.columnEmpty}>No Tasks board found.</Text>;
+	return <TasksSidePaneHeld thing={list.thing} />;
+}
+
+function TasksSidePaneHeld({ thing }: { readonly thing: ThingId }) {
+	const hold = useHeld(TaskListKind.contract, { workspace: PI_WORKSPACE, thing }, TASKS_READ);
+	if (hold.kind === "loading") return <Text className={styles.columnEmpty}>Loading tasks…</Text>;
+	if (hold.kind === "unavailable")
+		return <Text className={styles.columnEmpty}>{hold.why ?? "Tasks unavailable."}</Text>;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	return <TaskListBoard held={hold.held} />;
+}
 
 function TasksRailButton({ root }: { readonly root: WorkspaceId }) {
 	const lists = useThings(root, HUB_QUERY);
@@ -153,6 +216,10 @@ function TasksRailButton({ root }: { readonly root: WorkspaceId }) {
 }
 
 function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TASKS_READ>) {
+	return <TaskListBoard held={held} />;
+}
+
+function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskListKind, typeof TASKS_READ>["held"] }) {
 	const { tasks, repos } = held.data;
 	const write = held.can.write;
 	const action = useAction(held);
