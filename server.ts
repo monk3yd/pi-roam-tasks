@@ -148,6 +148,60 @@ export default defineFacet((host) => {
 				return { ok: false, error: err instanceof Error ? err.message : String(err) };
 			}
 		},
+		async addToDefaultList(
+			args: {
+				title: string;
+				notes: string;
+				marker?: string;
+				sourceRef?: string;
+				source?: Task["source"];
+				priority?: Task["priority"];
+				targetRepo?: string;
+				useJjWorkspace?: boolean;
+			},
+			ctx: Ctx<PiRoamPrincipal>,
+		): Promise<{ ok: boolean; duplicate?: boolean; task?: Task; error?: string }> {
+			const first = listHandles.entries().next();
+			if (first.done) {
+				return { ok: false, error: "Open Tasks once (+ → Tasks), then retry." };
+			}
+			const [listThing, handle] = first.value;
+			try {
+				let foundDup: Task | undefined;
+				let createdTask: Task | undefined;
+				const dedupeRef = args.sourceRef?.trim() || undefined;
+				await handle.tasks.update((list) => {
+					const dup = list.find(
+						(t) =>
+							t.status !== "abandoned" &&
+							((dedupeRef && t.sourceRef === dedupeRef) ||
+								(args.marker && (t.notes ?? "").includes(args.marker))),
+					);
+					if (dup) {
+						foundDup = dup;
+						return list;
+					}
+					const created = createTask(
+						{
+							title: args.title,
+							notes: args.notes,
+							...(args.source ? { source: args.source } : {}),
+							...(dedupeRef ? { sourceRef: dedupeRef } : {}),
+							...(args.priority ? { priority: args.priority } : {}),
+							...(args.targetRepo ? { targetRepo: args.targetRepo } : {}),
+							...(args.useJjWorkspace !== undefined ? { useJjWorkspace: args.useJjWorkspace } : {}),
+						},
+						Date.now() as EpochMs,
+					);
+					createdTask = created;
+					return [...list, created];
+				}, ctx);
+				if (foundDup) return { ok: true, duplicate: true, task: foundDup };
+				return { ok: true, duplicate: false, task: createdTask };
+			} catch (err) {
+				return { ok: false, error: `${listThing}: ${err instanceof Error ? err.message : String(err)}` };
+			}
+		},
 	};
 
 	thingServer(host, TaskListKind, {
