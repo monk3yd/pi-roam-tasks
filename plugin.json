@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "monk3yd.tasks",
-	"version": "0.2.1",
+	"version": "0.2.2",
 	"title": "Tasks",
 	"description": "Unified Kanban board for tracking TODOs, delegating tasks to agent sessions, and isolating code work in colocated jj workspaces.",
 	"requires": ["pi.commands", "pi.environments", "pi.harness", "pi.sessions", "pi.transcript"]

@@ -4,15 +4,7 @@
 // clickable session links, Coding rail button, mentions, and translations.
 
 import { Button, Chip, IconButton, Input, Text, TextArea } from "@earendil-works/elanor-react";
-import {
-	defineFacet,
-	PI_WORKSPACE,
-	type ThingId,
-	Translations,
-	uuidv7,
-	type WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
-import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { defineFacet, PI_WORKSPACE, type ThingId, Translations, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	AddIcon,
@@ -36,7 +28,7 @@ import {
 	useMessages,
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
-import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingRailRows } from "@earendil-works/pi-roam/v1/web/coding";
 import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
 import {
 	type SessionPart,
@@ -150,17 +142,8 @@ export default defineFacet((_host, self) => {
 		],
 	});
 
-	// Placed in the Coding rail header at order 5: right below Search (2), Routines (3), and Feed (4).
-	self.contribute(CodingRailSections, [
-		{
-			slot: "header",
-			part: tasksPlugin.id("rail-button"),
-			order: 5,
-			component: TasksRailButton,
-		},
-	]);
-
-	// Hide the seeded Tasks thing row from the root list so "Tasks" is not duplicated below the rail header.
+	// Keep the seeded Tasks thing hidden from the Coding sidebar; Tasks opens per session
+	// via the side-pane menu (`+ -> Tasks`) or `Cmd+K -> Open Tasks`.
 	self.contribute(CodingRailRows, [
 		{
 			kind: TaskListKind.name,
@@ -190,29 +173,6 @@ function TasksSidePaneHeld({ thing }: { readonly thing: ThingId }) {
 		return <Text className={styles.columnEmpty}>{hold.why ?? "Tasks unavailable."}</Text>;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	return <TaskListBoard held={hold.held} />;
-}
-
-function TasksRailButton({ root }: { readonly root: WorkspaceId }) {
-	const lists = useThings(root, HUB_QUERY);
-	const links = useLinks();
-	const { t } = useMessages(messages);
-	const list = lists.kind === "ready" ? lists.rows[0] : undefined;
-
-	return (
-		<Button
-			className={styles.railBtn}
-			data-tasks-rail-button=""
-			disabled={list === undefined}
-			hierarchy="tertiary"
-			iconStart={<TaskAltIcon />}
-			onClick={() => {
-				if (list === undefined) return;
-				links.open({ kind: "thing", workspace: root, thing: list.thing }, { kind: "app", app: CodingApp });
-			}}
-		>
-			<span className={styles.railLabel}>{t("railButton")}</span>
-		</Button>
-	);
 }
 
 function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TASKS_READ>) {
