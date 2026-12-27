@@ -1,21 +1,26 @@
 // The task list kind on the server: stores each list's tasks in a `thingValue` (persisted, versioned, and retired with
-// the list), serves CRUD methods, and delegates tasks to either the current session's agent or a newly created session
-// in the workspace.
+// the list), serves CRUD methods with `sourceRef` dedupe, discovers local jj/git repos, manages colocated sibling `jj`
+// workspaces safely, and delegates tasks to either the current session or a newly created session.
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import {
 	arr,
 	type Ctx,
 	callerKeyOf,
+	constant,
 	defineFacet,
 	type EpochMs,
 	forbidden,
 	invalid,
+	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
 	until,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
+import { type MachineId, Machines } from "@earendil-works/pi-roam/v1/environments";
 import {
 	callerKey,
 	Gives,
@@ -28,6 +33,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type DelegateArgs, Task, type TaskId, type TaskInput, TaskListKind, type TaskUpdate } from "./contract.ts";
+import { cleanupJjWorkspace, createJjWorkspace, defaultReposRoot, discoverRepos } from "./jj-workspace.ts";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 
@@ -38,20 +44,49 @@ const TasksValue = tasksPlugin.thingValue(TaskListKind, "tasks", {
 	empty: [],
 });
 
+async function resolveThisDeviceMachineId(ctx: Ctx<PiRoamPrincipal>): Promise<MachineId | null> {
+	try {
+		const mRef = await ctx.get(Machines, { workspace: PI_WORKSPACE });
+		const watch = await mRef.machines.watch(ctx);
+		await watch.stop();
+		const rows = watch.value.rows;
+		const local = rows.find((row) => row.status === "ready" && /this device/i.test(row.name));
+		if (local) return local.machine;
+		const ready = rows.find((row) => row.status === "ready");
+		return ready?.machine ?? null;
+	} catch {
+		return null;
+	}
+}
+
 export default defineFacet((host) => {
 	const listHandles = new Map<
 		string,
 		{
 			tasks: ReturnType<typeof TasksValue.at>;
 			delegate: (
-				args: { id: TaskId; prompt?: string; requestId: string },
+				args: { id: TaskId; prompt?: string; useJjWorkspace?: boolean; requestId: string },
 				ctx: Ctx<PiRoamPrincipal>,
 			) => Promise<{ task: Task; session: SessionId }>;
 		}
 	>();
+
+	// Optional decoupled bridge for sibling plugins (e.g. scheduler Watchlist / Reports queues)
+	// with zero hard dependency between plugins.
 	(globalThis as Record<symbol, unknown>)[Symbol.for("monk3yd.tasks.bridge")] = {
 		async addIdempotent(
-			args: { listWorkspace: string; listThing: string; title: string; notes: string; marker: string },
+			args: {
+				listWorkspace: string;
+				listThing: string;
+				title: string;
+				notes: string;
+				marker?: string;
+				sourceRef?: string;
+				source?: Task["source"];
+				priority?: Task["priority"];
+				targetRepo?: string;
+				useJjWorkspace?: boolean;
+			},
 			ctx: Ctx<PiRoamPrincipal>,
 		): Promise<{ ok: boolean; duplicate?: boolean; task?: Task; error?: string }> {
 			const handle = listHandles.get(args.listThing);
@@ -59,13 +94,30 @@ export default defineFacet((host) => {
 			try {
 				let foundDup: Task | undefined;
 				let createdTask: Task | undefined;
+				const dedupeRef = args.sourceRef?.trim() || undefined;
 				await handle.tasks.update((list) => {
-					const dup = list.find((t) => (t.notes ?? "").includes(args.marker));
+					const dup = list.find(
+						(t) =>
+							t.status !== "abandoned" &&
+							((dedupeRef && t.sourceRef === dedupeRef) ||
+								(args.marker && (t.notes ?? "").includes(args.marker))),
+					);
 					if (dup) {
 						foundDup = dup;
 						return list;
 					}
-					const created = createTask({ title: args.title, notes: args.notes }, Date.now() as EpochMs);
+					const created = createTask(
+						{
+							title: args.title,
+							notes: args.notes,
+							...(args.source ? { source: args.source } : {}),
+							...(dedupeRef ? { sourceRef: dedupeRef } : {}),
+							...(args.priority ? { priority: args.priority } : {}),
+							...(args.targetRepo ? { targetRepo: args.targetRepo } : {}),
+							...(args.useJjWorkspace !== undefined ? { useJjWorkspace: args.useJjWorkspace } : {}),
+						},
+						Date.now() as EpochMs,
+					);
 					createdTask = created;
 					return [...list, created];
 				}, ctx);
@@ -76,7 +128,7 @@ export default defineFacet((host) => {
 			}
 		},
 		async delegate(
-			args: { listWorkspace: string; listThing: string; taskId: string; prompt?: string },
+			args: { listWorkspace: string; listThing: string; taskId: string; prompt?: string; useJjWorkspace?: boolean },
 			ctx: Ctx<PiRoamPrincipal>,
 		): Promise<{ ok: boolean; sessionId?: string; error?: string }> {
 			const handle = listHandles.get(args.listThing);
@@ -86,6 +138,7 @@ export default defineFacet((host) => {
 					{
 						id: args.taskId as TaskId,
 						...(args.prompt?.trim() ? { prompt: args.prompt.trim().slice(0, 2000) } : {}),
+						...(args.useJjWorkspace !== undefined ? { useJjWorkspace: args.useJjWorkspace } : {}),
 						requestId: `routine-task:${args.taskId}`,
 					},
 					ctx,
@@ -96,6 +149,7 @@ export default defineFacet((host) => {
 			}
 		},
 	};
+
 	thingServer(host, TaskListKind, {
 		values: [TasksValue],
 		making: async ({ thing, input }, ctx) => {
@@ -109,15 +163,30 @@ export default defineFacet((host) => {
 			const given = self.get(Gives, { workspace, callerKey: callerKeyOf(caller) }).answers;
 			const place = self.get(WorkspaceKindOf, { workspace }).kind;
 			const runtime = self.registry(ServerRuntime);
+			const reposValue = constant(discoverRepos(defaultReposRoot()));
 
 			const impl = {
 				tasks: () => tasks.value,
+				repos: () => reposValue,
 
 				add: async (args: TaskInput, ctx: Ctx<PiRoamPrincipal>) => {
 					const now = Date.now() as EpochMs;
-					const created = createTask(args, now);
-					await tasks.update((list) => [...list, created], ctx);
-					return { task: created };
+					const cleanRef = args.sourceRef?.trim() || undefined;
+					let created: Task | undefined;
+					let duplicate = false;
+					await tasks.update((list) => {
+						if (cleanRef) {
+							const existing = list.find((t) => t.sourceRef === cleanRef && t.status !== "abandoned");
+							if (existing) {
+								created = existing;
+								duplicate = true;
+								return list;
+							}
+						}
+						created = createTask(args, now);
+						return [...list, created];
+					}, ctx);
+					return { task: created!, ...(duplicate ? { duplicate: true } : {}) };
 				},
 
 				update: async (args: TaskUpdate, ctx: Ctx<PiRoamPrincipal>) => {
@@ -130,27 +199,19 @@ export default defineFacet((host) => {
 							...prev,
 							...(args.title !== undefined ? { title: args.title.trim() || prev.title } : {}),
 							...(args.status !== undefined ? { status: args.status } : {}),
+							...(args.useJjWorkspace !== undefined ? { useJjWorkspace: args.useJjWorkspace } : {}),
 							updatedAt: Date.now() as EpochMs,
 						};
-						if (args.notes === null) {
-							delete next.notes;
-						} else if (args.notes !== undefined) {
-							const trimmed = args.notes.trim();
-							if (trimmed.length > 0) next.notes = trimmed;
-							else delete next.notes;
-						}
-						if (args.assignee === null) {
-							delete next.assignee;
-						} else if (args.assignee !== undefined) {
-							const trimmed = args.assignee.trim();
-							if (trimmed.length > 0) next.assignee = trimmed;
-							else delete next.assignee;
-						}
-						if (args.sessionId === null) {
-							delete next.sessionId;
-						} else if (args.sessionId !== undefined) {
-							next.sessionId = args.sessionId;
-						}
+						setOrDelete(next, "notes", args.notes);
+						setOrDelete(next, "assignee", args.assignee);
+						setOrDelete(next, "sourceRef", args.sourceRef);
+						setOrDelete(next, "targetRepo", args.targetRepo);
+						if (args.priority === null) delete next.priority;
+						else if (args.priority !== undefined) next.priority = args.priority;
+						if (args.source === null) delete next.source;
+						else if (args.source !== undefined) next.source = args.source;
+						if (args.sessionId === null) delete next.sessionId;
+						else if (args.sessionId !== undefined) next.sessionId = args.sessionId;
 						updated = next;
 						const copy = [...list];
 						copy[idx] = next;
@@ -169,7 +230,7 @@ export default defineFacet((host) => {
 					return { removed };
 				},
 
-				delegate: async ({ id, prompt, requestId }: DelegateArgs, ctx: Ctx<PiRoamPrincipal>) => {
+				delegate: async ({ id, prompt, useJjWorkspace, requestId }: DelegateArgs, ctx: Ctx<PiRoamPrincipal>) => {
 					const principal = ctx.principal;
 					if (principal?.kind !== "person") {
 						throw forbidden("monk3yd.tasks: only a person can delegate a task", {
@@ -186,11 +247,26 @@ export default defineFacet((host) => {
 					const placeKind = await until(place, () => true, ctx);
 
 					let session: SessionId;
+					let wsName = task.jjWorkspaceName;
+					let wsPath = task.jjWorkspacePath;
+
 					if (placeKind === SessionWorkspace.name) {
 						session = sessionOf(workspace);
 						await assertCanSend(session, principal, ctx);
 					} else {
+						const shouldUseJj = useJjWorkspace ?? task.useJjWorkspace ?? false;
+						let workFolder = task.targetRepo?.trim() || "";
+						if (workFolder && shouldUseJj && !wsPath && existsSync(join(workFolder, ".jj"))) {
+							const createdWs = createJjWorkspace(workFolder, task.id, task.title);
+							wsName = createdWs.name;
+							wsPath = createdWs.path;
+							workFolder = createdWs.path;
+						} else if (wsPath && existsSync(wsPath)) {
+							workFolder = wsPath;
+						}
+
 						const created = await runtime.value.host.root(async (root) => {
+							const machine = workFolder ? await resolveThisDeviceMachineId(root as Ctx<PiRoamPrincipal>) : null;
 							const thingsRef = await root.get(Things, {});
 							return makeWorkspace(
 								thingsRef,
@@ -198,7 +274,12 @@ export default defineFacet((host) => {
 								{
 									workspace,
 									name: task.title.slice(0, 120),
-									input: {},
+									input: {
+										shared: true,
+										...(workFolder && machine
+											? { location: { kind: "folder" as const, location: { machine, folder: workFolder } } }
+											: {}),
+									},
 									by: { kind: "person", person: principal.person },
 								},
 								root,
@@ -207,7 +288,12 @@ export default defineFacet((host) => {
 						session = sessionOf(created.workspace);
 					}
 
-					const text = formatDelegationPrompt({ listId: thing, listName, task, prompt });
+					const effectiveTask: Task = {
+						...task,
+						...(wsName ? { jjWorkspaceName: wsName } : {}),
+						...(wsPath ? { jjWorkspacePath: wsPath } : {}),
+					};
+					const text = formatDelegationPrompt({ listId: thing, listName, task: effectiveTask, prompt });
 
 					await runtime.value.host.root(
 						async (root) =>
@@ -232,6 +318,8 @@ export default defineFacet((host) => {
 							...prev,
 							status: "in_progress",
 							sessionId: session,
+							...(wsName ? { jjWorkspaceName: wsName } : {}),
+							...(wsPath ? { jjWorkspacePath: wsPath } : {}),
 							updatedAt: Date.now() as EpochMs,
 						};
 						updated = next;
@@ -242,6 +330,29 @@ export default defineFacet((host) => {
 
 					return { task: updated!, session };
 				},
+
+				cleanupWorkspace: async ({ id }: { id: TaskId }, ctx: Ctx<PiRoamPrincipal>) => {
+					const currentList = await until(tasks.value, () => true, ctx);
+					const task = currentList.find((item) => item.id === id);
+					if (task === undefined) throw taskNotFound(id);
+					if (!task.jjWorkspaceName || !task.jjWorkspacePath || !task.targetRepo) {
+						return { task, removedPath: null };
+					}
+					const { removedPath } = cleanupJjWorkspace(task.targetRepo, task.jjWorkspaceName, task.jjWorkspacePath);
+					let updated: Task | undefined;
+					await tasks.update((list) => {
+						const idx = list.findIndex((item) => item.id === id);
+						if (idx === -1) throw taskNotFound(id);
+						const next: Task = { ...list[idx]!, updatedAt: Date.now() as EpochMs };
+						delete next.jjWorkspaceName;
+						delete next.jjWorkspacePath;
+						updated = next;
+						const copy = [...list];
+						copy[idx] = next;
+						return copy;
+					}, ctx);
+					return { task: updated!, removedPath };
+				},
 			};
 			listHandles.set(thing, { tasks, delegate: impl.delegate });
 			return impl;
@@ -249,11 +360,27 @@ export default defineFacet((host) => {
 	});
 });
 
+function setOrDelete<K extends "notes" | "assignee" | "sourceRef" | "targetRepo">(
+	target: Task,
+	key: K,
+	value: string | null | undefined,
+): void {
+	if (value === null) {
+		delete target[key];
+	} else if (value !== undefined) {
+		const trimmed = value.trim();
+		if (trimmed.length > 0) target[key] = trimmed;
+		else delete target[key];
+	}
+}
+
 function createTask(input: TaskInput, now: EpochMs): Task {
+	const targetRepo = input.targetRepo?.trim();
+	const repoHasJj = targetRepo ? existsSync(join(targetRepo, ".jj")) : false;
 	const task: Task = {
 		id: uuidv7() as TaskId,
 		title: input.title.trim(),
-		status: "todo",
+		status: input.status ?? "todo",
 		createdAt: now,
 		updatedAt: now,
 	};
@@ -261,6 +388,16 @@ function createTask(input: TaskInput, now: EpochMs): Task {
 	if (notes) task.notes = notes;
 	const assignee = input.assignee?.trim();
 	if (assignee) task.assignee = assignee;
+	if (input.priority) task.priority = input.priority;
+	if (input.source) task.source = input.source;
+	const sourceRef = input.sourceRef?.trim();
+	if (sourceRef) task.sourceRef = sourceRef;
+	if (targetRepo) {
+		task.targetRepo = targetRepo;
+		task.useJjWorkspace = input.useJjWorkspace ?? repoHasJj;
+	} else if (input.useJjWorkspace !== undefined) {
+		task.useJjWorkspace = input.useJjWorkspace;
+	}
 	return task;
 }
 
@@ -304,6 +441,10 @@ function formatDelegationPrompt({
 		"",
 		`**${task.title}**`,
 	];
+	if (task.targetRepo) lines.push(`Target repo: \`${task.targetRepo}\``);
+	if (task.jjWorkspacePath && task.jjWorkspaceName) {
+		lines.push(`Isolated jj workspace: \`${task.jjWorkspacePath}\` (name: \`${task.jjWorkspaceName}\`)`);
+	}
 	if (task.notes) {
 		lines.push("", task.notes);
 	}
@@ -312,7 +453,14 @@ function formatDelegationPrompt({
 	}
 	lines.push(
 		"",
-		`When you finish (or if you need to update notes/status), call \`monk3yd__tasks__list__update\` with \`{ list: "${listId}", id: "${task.id}", status: "done" }\`.`,
+		"Workflow rules:",
+		`- When ready for human review, call \`monk3yd__tasks__list__update\` with \`{ list: "${listId}", id: "${task.id}", status: "review" }\` (do NOT mark it \`done\` yourself).`,
+		`- If blocked, call \`monk3yd__tasks__list__update\` with \`{ list: "${listId}", id: "${task.id}", status: "blocked", notes: "<what you need>" }\`.`,
+		...(task.jjWorkspaceName
+			? [
+					"- This checkout is a colocated jj workspace. Always pass `--no-pager` to jj commands and never run `git worktree`.",
+				]
+			: []),
 	);
 	return lines.join("\n");
 }

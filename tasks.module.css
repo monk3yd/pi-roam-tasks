@@ -248,6 +248,47 @@
 	gap: 6px;
 }
 
+.select {
+	background: transparent;
+	border: 1px solid var(--semantic-color-border-primary, rgba(128, 128, 128, 0.35));
+	border-radius: 6px;
+	color: inherit;
+	font: inherit;
+	font-size: 0.78rem;
+	padding: 4px 7px;
+}
+
+.filterRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.checkLabel {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 0.78rem;
+	opacity: 0.85;
+}
+
+.metaBadges {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+}
+
+.sessionLink {
+	font-size: 0.7rem;
+	padding: 1px 6px;
+	border-radius: 999px;
+	border: 1px solid var(--semantic-color-border-accent, rgba(91, 141, 239, 0.55));
+	color: inherit;
+	text-decoration: none;
+}
+
 .railBtn {
 	width: 100%;
 	justify-content: flex-start;

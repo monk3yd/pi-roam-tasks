@@ -1,8 +1,9 @@
-// The tasks plugin on the page: registers the Task list kind, a 3-column Kanban view (To do / In progress / Done)
-// with drag-and-drop, inline editing, and agent delegation, plus the Coding sidebar button, mention support, and
-// translations.
+// The tasks plugin on the page: registers the unified Kanban `TaskListKind` board with
+// collapsible columns (`Backlog`, `Working`, `Review`, `Blocked`, `Done` + toggleable `Abandoned`),
+// drag-and-drop, inline editing, repo/source filters, colocated `jj` workspace isolation,
+// clickable session links, Coding rail button, mentions, and translations.
 
-import { Button, Chip, IconButton, Input, SegmentedControl, Text, TextArea } from "@earendil-works/elanor-react";
+import { Button, Chip, IconButton, Input, Text, TextArea } from "@earendil-works/elanor-react";
 import { defineFacet, Translations, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
@@ -25,26 +26,70 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
-import { type DragEvent, type FormEvent, type KeyboardEvent, useState } from "react";
-import { type Task, type TaskId, TaskListKind, TaskListView, type TaskStatus } from "./contract.ts";
+import { type DragEvent, type FormEvent, type KeyboardEvent, useMemo, useState } from "react";
+import {
+	type Task,
+	type TaskId,
+	TaskListKind,
+	TaskListView,
+	type TaskPriority,
+	type TaskRepo,
+	type TaskSource,
+	type TaskStatus,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 import styles from "./tasks.module.css";
 
-const TASKS_READ = ["tasks"] as const;
+const TASKS_READ = ["tasks", "repos"] as const;
 const HUB_QUERY = { kind: TaskListKind } as const;
 
-const COLUMNS: readonly {
+type ColumnDef = {
 	readonly status: TaskStatus;
-	readonly labelKey: "statusTodo" | "statusInProgress" | "statusDone";
-	readonly semantic: "neutral" | "warning" | "positive";
-}[] = [
+	readonly labelKey:
+		| "statusTodo"
+		| "statusInProgress"
+		| "statusReview"
+		| "statusBlocked"
+		| "statusDone"
+		| "statusAbandoned";
+	readonly semantic: "neutral" | "warning" | "positive" | "negative";
+};
+
+const ACTIVE_COLUMNS: readonly ColumnDef[] = [
 	{ status: "todo", labelKey: "statusTodo", semantic: "neutral" },
 	{ status: "in_progress", labelKey: "statusInProgress", semantic: "warning" },
+	{ status: "review", labelKey: "statusReview", semantic: "warning" },
+	{ status: "blocked", labelKey: "statusBlocked", semantic: "negative" },
 	{ status: "done", labelKey: "statusDone", semantic: "positive" },
 ];
 
-const STATUS_ORDER: readonly TaskStatus[] = ["todo", "in_progress", "done"];
+const ALL_COLUMNS: readonly ColumnDef[] = [
+	...ACTIVE_COLUMNS,
+	{ status: "abandoned", labelKey: "statusAbandoned", semantic: "neutral" },
+];
+
+const STATUS_ORDER: readonly TaskStatus[] = ["todo", "in_progress", "review", "blocked", "done", "abandoned"];
+
+function repoShortName(path: string, repos: readonly TaskRepo[]): string {
+	const found = repos.find((r) => r.path === path);
+	if (found) return found.name;
+	const parts = path.split("/").filter(Boolean);
+	return parts[parts.length - 1] ?? path;
+}
+
+function sourceBadge(source: TaskSource): string {
+	switch (source) {
+		case "tech-watchlist":
+			return "tech";
+		case "business-watchlist":
+			return "business";
+		case "homelab-maintainer":
+			return "homelab";
+		default:
+			return "manual";
+	}
+}
 
 export default defineFacet((_host, self) => {
 	thingPage(self, TaskListKind, {
@@ -108,19 +153,32 @@ function TasksRailButton({ root }: { readonly root: WorkspaceId }) {
 }
 
 function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TASKS_READ>) {
-	const { tasks } = held.data;
+	const { tasks, repos } = held.data;
 	const write = held.can.write;
 	const action = useAction(held);
+	const links = useLinks();
 	const { t } = useMessages(messages);
 
 	const [title, setTitle] = useState("");
 	const [notes, setNotes] = useState("");
 	const [showNotes, setShowNotes] = useState(false);
+	const [newPriority, setNewPriority] = useState<TaskPriority>("medium");
+	const [newRepo, setNewRepo] = useState("");
+	const [newUseJj, setNewUseJj] = useState(false);
+
+	const [search, setSearch] = useState("");
+	const [repoFilter, setRepoFilter] = useState("all");
+	const [sourceFilter, setSourceFilter] = useState<"all" | TaskSource>("all");
+	const [showAbandoned, setShowAbandoned] = useState(false);
+
 	const [delegatingId, setDelegatingId] = useState<string | null>(null);
 	const [editingId, setEditingId] = useState<string | null>(null);
 	const [editTitle, setEditTitle] = useState("");
 	const [editNotes, setEditNotes] = useState("");
 	const [editStatus, setEditStatus] = useState<TaskStatus>("todo");
+	const [editPriority, setEditPriority] = useState<TaskPriority>("medium");
+	const [editRepo, setEditRepo] = useState("");
+	const [editUseJj, setEditUseJj] = useState(false);
 	const [editAssignee, setEditAssignee] = useState("");
 	const [draggingId, setDraggingId] = useState<TaskId | null>(null);
 	const [dropColumn, setDropColumn] = useState<TaskStatus | null>(null);
@@ -145,8 +203,20 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 		});
 	}
 
-	const openCount = tasks.filter((item) => item.status !== "done").length;
-	const doneCount = tasks.length - openCount;
+	const filteredTasks = useMemo(() => {
+		const q = search.trim().toLowerCase();
+		return tasks.filter((item) => {
+			if (repoFilter !== "all" && (item.targetRepo ?? "") !== repoFilter) return false;
+			if (sourceFilter !== "all" && (item.source ?? "manual") !== sourceFilter) return false;
+			if (q && !`${item.title}\n${item.notes ?? ""}`.toLowerCase().includes(q)) return false;
+			return true;
+		});
+	}, [tasks, repoFilter, sourceFilter, search]);
+
+	const openCount = tasks.filter((item) => item.status !== "done" && item.status !== "abandoned").length;
+	const doneCount = tasks.filter((item) => item.status === "done").length;
+	const abandonedCount = tasks.filter((item) => item.status === "abandoned").length;
+	const visibleColumns = showAbandoned ? ALL_COLUMNS : ACTIVE_COLUMNS;
 
 	async function handleAdd(event: FormEvent) {
 		event.preventDefault();
@@ -158,7 +228,10 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 			write.add(
 				{
 					title: trimmedTitle,
+					priority: newPriority,
+					source: "manual",
 					...(trimmedNotes.length > 0 ? { notes: trimmedNotes } : {}),
+					...(newRepo ? { targetRepo: newRepo, useJjWorkspace: newUseJj } : {}),
 				},
 				ctx,
 			),
@@ -179,10 +252,24 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 		if (write === undefined) return;
 		setDelegatingId(task.id);
 		try {
-			await action.run((ctx) => write.delegate({ id: task.id, requestId: uuidv7() }, ctx));
+			await action.run((ctx) =>
+				write.delegate(
+					{
+						id: task.id,
+						...(task.useJjWorkspace !== undefined ? { useJjWorkspace: task.useJjWorkspace } : {}),
+						requestId: uuidv7(),
+					},
+					ctx,
+				),
+			);
 		} finally {
 			setDelegatingId(null);
 		}
+	}
+
+	function handleCleanupWs(task: Task) {
+		if (write === undefined) return;
+		void action.run((ctx) => write.cleanupWorkspace({ id: task.id }, ctx));
 	}
 
 	function handleRemove(task: Task) {
@@ -196,6 +283,9 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 		setEditTitle(task.title);
 		setEditNotes(task.notes ?? "");
 		setEditStatus(task.status);
+		setEditPriority(task.priority ?? "medium");
+		setEditRepo(task.targetRepo ?? "");
+		setEditUseJj(task.useJjWorkspace ?? false);
 		setEditAssignee(task.assignee ?? "");
 	}
 
@@ -217,6 +307,9 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 					title: trimmedTitle,
 					notes: trimmedNotes.length > 0 ? trimmedNotes : null,
 					status: editStatus,
+					priority: editPriority,
+					targetRepo: editRepo || null,
+					useJjWorkspace: editUseJj,
 					assignee: trimmedAssignee.length > 0 ? trimmedAssignee : null,
 				},
 				ctx,
@@ -285,6 +378,44 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 						</Chip.Root>
 					)}
 				</div>
+
+				<div className={styles.filterRow}>
+					<Input placeholder="Filter cards…" value={search} onChange={(event) => setSearch(event.target.value)} />
+					<select
+						aria-label="Filter by repository"
+						className={styles.select}
+						value={repoFilter}
+						onChange={(event) => setRepoFilter(event.target.value)}
+					>
+						<option value="all">All repos</option>
+						{repos.map((repo) => (
+							<option key={repo.path} value={repo.path}>
+								{repo.name}
+								{repo.hasJj ? " (jj)" : ""}
+							</option>
+						))}
+					</select>
+					<select
+						aria-label="Filter by source"
+						className={styles.select}
+						value={sourceFilter}
+						onChange={(event) => setSourceFilter(event.target.value as "all" | TaskSource)}
+					>
+						<option value="all">All sources</option>
+						<option value="manual">Manual</option>
+						<option value="tech-watchlist">Tech watchlist</option>
+						<option value="business-watchlist">Business watchlist</option>
+						<option value="homelab-maintainer">Homelab maintainer</option>
+					</select>
+					<Button
+						type="button"
+						hierarchy="tertiary"
+						density="compact"
+						onClick={() => setShowAbandoned((prev) => !prev)}
+					>
+						{showAbandoned ? "Hide abandoned" : `Abandoned (${abandonedCount})`}
+					</Button>
+				</div>
 			</div>
 
 			{write !== undefined && (
@@ -297,6 +428,45 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 							value={title}
 							onChange={(event) => setTitle(event.target.value)}
 						/>
+						<select
+							aria-label="Priority"
+							className={styles.select}
+							value={newPriority}
+							onChange={(event) => setNewPriority(event.target.value as TaskPriority)}
+						>
+							<option value="high">High</option>
+							<option value="medium">Medium</option>
+							<option value="low">Low</option>
+						</select>
+						<select
+							aria-label="Target repository"
+							className={styles.select}
+							value={newRepo}
+							onChange={(event) => {
+								const next = event.target.value;
+								setNewRepo(next);
+								const found = repos.find((r) => r.path === next);
+								setNewUseJj(Boolean(found?.hasJj));
+							}}
+						>
+							<option value="">No repo</option>
+							{repos.map((repo) => (
+								<option key={repo.path} value={repo.path}>
+									{repo.name}
+									{repo.hasJj ? " (jj)" : ""}
+								</option>
+							))}
+						</select>
+						{newRepo && repos.find((r) => r.path === newRepo)?.hasJj ? (
+							<label className={styles.checkLabel}>
+								<input
+									type="checkbox"
+									checked={newUseJj}
+									onChange={(event) => setNewUseJj(event.target.checked)}
+								/>
+								jj ws
+							</label>
+						) : null}
 						<Button type="button" hierarchy="tertiary" onClick={() => setShowNotes((prev) => !prev)}>
 							{t("addNotes")}
 						</Button>
@@ -325,8 +495,8 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 			<ErrorLine text={action.error} />
 
 			<div className={styles.board}>
-				{COLUMNS.map((col) => {
-					const columnTasks = tasks.filter((item) => item.status === col.status);
+				{visibleColumns.map((col) => {
+					const columnTasks = filteredTasks.filter((item) => item.status === col.status);
 					const colIndex = STATUS_ORDER.indexOf(col.status);
 					const prevStatus = colIndex > 0 ? STATUS_ORDER[colIndex - 1] : undefined;
 					const nextStatus = colIndex < STATUS_ORDER.length - 1 ? STATUS_ORDER[colIndex + 1] : undefined;
@@ -369,6 +539,7 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 									<ul className={styles.columnList}>
 										{columnTasks.map((task) => {
 											const isDone = task.status === "done";
+											const isClosed = isDone || task.status === "abandoned";
 											const isDelegating = delegatingId === task.id;
 											const isEditing = editingId === task.id && write !== undefined;
 											return (
@@ -402,24 +573,59 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 																rows={2}
 															/>
 															<div className={styles.editMetaRow}>
-																<SegmentedControl.Root
-																	density="compact"
-																	value={[editStatus]}
-																	onValueChange={(next) => {
-																		const picked = next[0] as TaskStatus | undefined;
-																		if (picked) setEditStatus(picked);
+																<select
+																	aria-label="Stage"
+																	className={styles.select}
+																	value={editStatus}
+																	onChange={(event) => setEditStatus(event.target.value as TaskStatus)}
+																>
+																	{ALL_COLUMNS.map((c) => (
+																		<option key={c.status} value={c.status}>
+																			{t(c.labelKey)}
+																		</option>
+																	))}
+																</select>
+																<select
+																	aria-label="Priority"
+																	className={styles.select}
+																	value={editPriority}
+																	onChange={(event) =>
+																		setEditPriority(event.target.value as TaskPriority)
+																	}
+																>
+																	<option value="high">High</option>
+																	<option value="medium">Medium</option>
+																	<option value="low">Low</option>
+																</select>
+																<select
+																	aria-label="Target repository"
+																	className={styles.select}
+																	value={editRepo}
+																	onChange={(event) => {
+																		const next = event.target.value;
+																		setEditRepo(next);
+																		const found = repos.find((r) => r.path === next);
+																		setEditUseJj(Boolean(found?.hasJj));
 																	}}
 																>
-																	<SegmentedControl.Item value="todo">
-																		{t("statusTodo")}
-																	</SegmentedControl.Item>
-																	<SegmentedControl.Item value="in_progress">
-																		{t("statusInProgress")}
-																	</SegmentedControl.Item>
-																	<SegmentedControl.Item value="done">
-																		{t("statusDone")}
-																	</SegmentedControl.Item>
-																</SegmentedControl.Root>
+																	<option value="">No repo</option>
+																	{repos.map((repo) => (
+																		<option key={repo.path} value={repo.path}>
+																			{repo.name}
+																			{repo.hasJj ? " (jj)" : ""}
+																		</option>
+																	))}
+																</select>
+																{editRepo && repos.find((r) => r.path === editRepo)?.hasJj ? (
+																	<label className={styles.checkLabel}>
+																		<input
+																			type="checkbox"
+																			checked={editUseJj}
+																			onChange={(event) => setEditUseJj(event.target.checked)}
+																		/>
+																		jj ws
+																	</label>
+																) : null}
 																<Input
 																	data-task-edit-assignee
 																	placeholder={t("assigneePlaceholder")}
@@ -456,11 +662,54 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 																	>
 																		{task.title}
 																	</Text>
-																	{task.assignee && (
+																	{task.priority && task.priority !== "medium" ? (
+																		<Chip.Root
+																			variant="soft"
+																			density="compact"
+																			semantic={task.priority === "high" ? "negative" : "neutral"}
+																		>
+																			<Chip.Label>{task.priority}</Chip.Label>
+																		</Chip.Root>
+																	) : null}
+																</div>
+																<div className={styles.metaBadges}>
+																	{task.targetRepo ? (
+																		<Chip.Root variant="outline" density="compact">
+																			<Chip.Label>
+																				{repoShortName(task.targetRepo, repos)}
+																			</Chip.Label>
+																		</Chip.Root>
+																	) : null}
+																	{task.source && task.source !== "manual" ? (
+																		<Chip.Root variant="soft" density="compact">
+																			<Chip.Label>{sourceBadge(task.source)}</Chip.Label>
+																		</Chip.Root>
+																	) : null}
+																	{task.jjWorkspaceName ? (
+																		<Chip.Root variant="outline" density="compact">
+																			<Chip.Label>jj: {task.jjWorkspaceName}</Chip.Label>
+																		</Chip.Root>
+																	) : task.useJjWorkspace ? (
+																		<Chip.Root variant="outline" density="compact">
+																			<Chip.Label>jj ws</Chip.Label>
+																		</Chip.Root>
+																	) : null}
+																	{task.assignee ? (
 																		<Chip.Root variant="outline" density="compact">
 																			<Chip.Label>@{task.assignee}</Chip.Label>
 																		</Chip.Root>
-																	)}
+																	) : null}
+																	{task.sessionId ? (
+																		<a
+																			className={styles.sessionLink}
+																			href={links.href({
+																				kind: "workspace",
+																				workspace: task.sessionId,
+																			})}
+																		>
+																			session
+																		</a>
+																	) : null}
 																</div>
 																{task.notes && (
 																	<>
@@ -519,7 +768,7 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 																	</div>
 
 																	<div className={styles.cardActions}>
-																		{!isDone && (
+																		{!isClosed && !task.sessionId && (
 																			<Button
 																				type="button"
 																				hierarchy="tertiary"
@@ -531,6 +780,17 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 																			>
 																				<SmartToyIcon />
 																				{isDelegating ? t("delegating") : t("delegate")}
+																			</Button>
+																		)}
+																		{isClosed && task.jjWorkspaceName && (
+																			<Button
+																				type="button"
+																				hierarchy="tertiary"
+																				density="compact"
+																				disabled={action.pending}
+																				onClick={() => handleCleanupWs(task)}
+																			>
+																				{t("cleanWorkspace")}
 																			</Button>
 																		)}
 																		<IconButton

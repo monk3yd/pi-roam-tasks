@@ -59,9 +59,9 @@ export default defineFacet((_host, self) => {
 });
 
 const INSTRUCTIONS = [
-	"A task list holds tasks with status `todo`, `in_progress`, or `done`, optional `notes`, `assignee`, and `sessionId`.",
+	"A task list holds Kanban cards with status `todo` (Backlog), `in_progress` (Working), `review`, `blocked`, `done`, or `abandoned`, plus optional `notes`, `priority`, `source`, `sourceRef`, `targetRepo`, `useJjWorkspace`, `assignee`, and `sessionId`.",
 	`Make a list with make, then show it beside the conversation with ${OPEN}({ thing: list }).`,
-	"When a person delegates a task to you, update its status to `in_progress` if not already set, and mark it `done` with `update` once finished.",
+	"When a person delegates a task to you, move it to `review` (not `done` directly) when finished, or `blocked` with a short note when you need a decision.",
 	"To delegate tasks yourself, spawn subagents (`pi__subagents__tools`) or message another session (`pi__sessions__session` / `pi__agent_to_agent__messages`) and record the `assignee` or `sessionId` on the task with `update`.",
 ].join("\n");
 
