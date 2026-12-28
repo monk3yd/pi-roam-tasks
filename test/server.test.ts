@@ -1,7 +1,8 @@
 // The task list kind on the server: CRUD operations, initial tasks on make, and Viewer read-only enforcement.
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -15,6 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type KindServer, kindServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { AllTaskLists, TaskListKind } from "../contract.ts";
+import { createJjWorkspace } from "../jj-workspace.ts";
 import { tasksPlugin } from "../plugin.ts";
 import tasksServer from "../server.ts";
 
@@ -158,6 +160,132 @@ it("passes targetRepo folder to coordinator bridge on dispatchToCoordinator", as
 			assert.equal(calls[0]?.folder, repoDir);
 			assert.equal(calls[0]?.words, "Check edge case");
 			assert.equal(calls[0]?.title, "Fix repo bug");
+		});
+	} finally {
+		if (prev === undefined) delete globals[bridgeSym];
+		else globals[bridgeSym] = prev;
+		rmSync(tempRoot, { recursive: true, force: true });
+	}
+});
+
+it("persists jj workspace metadata before coordinator dispatch and reuses it on retry", async () => {
+	const bridgeSym = Symbol.for("badlogic.coordinator.bridge");
+	const globals = globalThis as Record<symbol, unknown>;
+	const prev = globals[bridgeSym];
+	const calls: Array<{ folder?: string }> = [];
+	let shouldFail = true;
+	const tempRoot = mkdtempSync(join(tmpdir(), "tasks-jj-retry-"));
+	const repoDir = join(tempRoot, "my-jj-repo");
+	mkdirSync(repoDir, { recursive: true });
+	execFileSync("jj", ["git", "init", "--colocate", "--no-pager"], { cwd: repoDir, encoding: "utf8" });
+	execFileSync("jj", ["config", "set", "--repo", "user.name", "Test"], { cwd: repoDir });
+	execFileSync("jj", ["config", "set", "--repo", "user.email", "test@example.com"], { cwd: repoDir });
+	writeFileSync(join(repoDir, "README.md"), "hello\n", "utf8");
+	execFileSync("jj", ["commit", "-m", "init", "--no-pager"], { cwd: repoDir, encoding: "utf8" });
+	try {
+		globals[bridgeSym] = {
+			dispatchThread: async (args: { folder?: string }) => {
+				calls.push(args);
+				if (shouldFail) {
+					return { ok: false, error: "Temporary coordinator error" };
+				}
+				return {
+					ok: true,
+					coordinator: "01a00000-0000-7000-8000-0000000000aa",
+					thread: "01a00000-0000-7000-8000-0000000000cc" as SessionId,
+				};
+			},
+		};
+
+		const ann = await k.person("Ann");
+		const list = await k.thingIn(k.pi);
+		await k.role(k.pi, list, { kind: "person", person: ann.person }, "participant");
+		await k.holding(ann, k.pi, list, async (ref, ctx) => {
+			const { task } = await ref.add!(
+				{ title: "Isolated task", notes: "Test retry", targetRepo: repoDir, useJjWorkspace: true },
+				ctx,
+			);
+
+			await assert.rejects(() => ref.dispatchToCoordinator!({ id: task.id }, ctx), /Temporary coordinator error/);
+
+			// Workspace metadata must already be persisted even though dispatch failed, and status stays todo.
+			const afterFail = await until(
+				ref.tasks!,
+				(rows) => rows.length === 1 && Boolean(rows[0]?.jjWorkspacePath),
+				within("persisted jj workspace on failure", ctx),
+			);
+			const saved = afterFail[0]!;
+			assert.equal(saved.status, "todo");
+			assert.equal(saved.sessionId, undefined);
+			assert.ok(saved.jjWorkspaceName);
+			assert.ok(saved.jjWorkspacePath);
+			assert.equal(existsSync(saved.jjWorkspacePath), true);
+			assert.equal(calls[0]?.folder, saved.jjWorkspacePath);
+
+			// Retrying succeeds and reuses the exact same workspace.
+			shouldFail = false;
+			const retried = await ref.dispatchToCoordinator!({ id: task.id }, ctx);
+			assert.equal(retried.task.status, "in_progress");
+			assert.equal(retried.task.jjWorkspaceName, saved.jjWorkspaceName);
+			assert.equal(retried.task.jjWorkspacePath, saved.jjWorkspacePath);
+			assert.equal(calls.length, 2);
+			assert.equal(calls[1]?.folder, saved.jjWorkspacePath);
+
+			// Cleanup removes both workspace registration and directory on disk.
+			const cleaned = await ref.cleanupWorkspace!({ id: task.id }, ctx);
+			assert.equal(cleaned.removedPath, saved.jjWorkspacePath);
+			assert.equal(cleaned.task.jjWorkspaceName, undefined);
+			assert.equal(cleaned.task.jjWorkspacePath, undefined);
+			assert.equal(existsSync(saved.jjWorkspacePath), false);
+		});
+	} finally {
+		if (prev === undefined) delete globals[bridgeSym];
+		else globals[bridgeSym] = prev;
+		rmSync(tempRoot, { recursive: true, force: true });
+	}
+});
+
+it("reuses an unpersisted valid colocated workspace for the same task on dispatchToCoordinator", async () => {
+	const bridgeSym = Symbol.for("badlogic.coordinator.bridge");
+	const globals = globalThis as Record<symbol, unknown>;
+	const prev = globals[bridgeSym];
+	const calls: Array<{ folder?: string }> = [];
+	const tempRoot = mkdtempSync(join(tmpdir(), "tasks-jj-unpersisted-"));
+	const repoDir = join(tempRoot, "my-jj-repo");
+	mkdirSync(repoDir, { recursive: true });
+	execFileSync("jj", ["git", "init", "--colocate", "--no-pager"], { cwd: repoDir, encoding: "utf8" });
+	execFileSync("jj", ["config", "set", "--repo", "user.name", "Test"], { cwd: repoDir });
+	execFileSync("jj", ["config", "set", "--repo", "user.email", "test@example.com"], { cwd: repoDir });
+	writeFileSync(join(repoDir, "README.md"), "hello\n", "utf8");
+	execFileSync("jj", ["commit", "-m", "init", "--no-pager"], { cwd: repoDir, encoding: "utf8" });
+	try {
+		globals[bridgeSym] = {
+			dispatchThread: async (args: { folder?: string }) => {
+				calls.push(args);
+				return {
+					ok: true,
+					coordinator: "01a00000-0000-7000-8000-0000000000aa",
+					thread: "01a00000-0000-7000-8000-0000000000dd" as SessionId,
+				};
+			},
+		};
+
+		const ann = await k.person("Ann");
+		const list = await k.thingIn(k.pi);
+		await k.role(k.pi, list, { kind: "person", person: ann.person }, "participant");
+		await k.holding(ann, k.pi, list, async (ref, ctx) => {
+			const { task } = await ref.add!({ title: "Preexisting ws", targetRepo: repoDir, useJjWorkspace: true }, ctx);
+			const pre = createJjWorkspace(repoDir, task.id, task.title);
+
+			const res = await ref.dispatchToCoordinator!({ id: task.id }, ctx);
+			assert.equal(res.task.jjWorkspaceName, pre.name);
+			assert.equal(res.task.jjWorkspacePath, pre.path);
+			assert.equal(calls.length, 1);
+			assert.equal(calls[0]?.folder, pre.path);
+
+			const cleaned = await ref.cleanupWorkspace!({ id: task.id }, ctx);
+			assert.equal(cleaned.removedPath, pre.path);
+			assert.equal(existsSync(pre.path), false);
 		});
 	} finally {
 		if (prev === undefined) delete globals[bridgeSym];

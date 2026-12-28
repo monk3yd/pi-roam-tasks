@@ -247,6 +247,44 @@ export default defineFacet((host) => {
 			const runtime = self.registry(ServerRuntime);
 			const reposValue = constant(discoverRepos(defaultReposRoot()));
 
+			async function ensureTaskJjWorkspace(
+				task: Task,
+				shouldUseJj: boolean,
+				ctx: Ctx<PiRoamPrincipal>,
+			): Promise<{ wsName?: string; wsPath?: string; workFolder: string }> {
+				let wsName = task.jjWorkspaceName;
+				let wsPath = task.jjWorkspacePath;
+				let workFolder = task.targetRepo?.trim() || "";
+				if (wsPath && existsSync(wsPath)) {
+					workFolder = wsPath;
+				} else if (workFolder && shouldUseJj && existsSync(join(workFolder, ".jj"))) {
+					const createdWs = createJjWorkspace(workFolder, task.id, task.title);
+					wsName = createdWs.name;
+					wsPath = createdWs.path;
+					workFolder = createdWs.path;
+					await tasks.update((list) => {
+						const idx = list.findIndex((item) => item.id === task.id);
+						if (idx === -1) throw taskNotFound(task.id);
+						const prev = list[idx]!;
+						if (prev.jjWorkspaceName === wsName && prev.jjWorkspacePath === wsPath) return list;
+						const next: Task = {
+							...prev,
+							jjWorkspaceName: wsName!,
+							jjWorkspacePath: wsPath!,
+							updatedAt: Date.now() as EpochMs,
+						};
+						const copy = [...list];
+						copy[idx] = next;
+						return copy;
+					}, ctx);
+				}
+				return {
+					...(wsName ? { wsName } : {}),
+					...(wsPath ? { wsPath } : {}),
+					workFolder,
+				};
+			}
+
 			const impl = {
 				tasks: () => tasks.value,
 				repos: () => reposValue,
@@ -339,15 +377,10 @@ export default defineFacet((host) => {
 						await assertCanSend(session, principal, ctx);
 					} else {
 						const shouldUseJj = useJjWorkspace ?? task.useJjWorkspace ?? false;
-						let workFolder = task.targetRepo?.trim() || "";
-						if (workFolder && shouldUseJj && !wsPath && existsSync(join(workFolder, ".jj"))) {
-							const createdWs = createJjWorkspace(workFolder, task.id, task.title);
-							wsName = createdWs.name;
-							wsPath = createdWs.path;
-							workFolder = createdWs.path;
-						} else if (wsPath && existsSync(wsPath)) {
-							workFolder = wsPath;
-						}
+						const ensured = await ensureTaskJjWorkspace(task, shouldUseJj, ctx);
+						wsName = ensured.wsName;
+						wsPath = ensured.wsPath;
+						const workFolder = ensured.workFolder;
 
 						const created = await runtime.value.host.root(async (root) => {
 							const machine = workFolder ? await resolveThisDeviceMachineId(root as Ctx<PiRoamPrincipal>) : null;
@@ -438,17 +471,7 @@ export default defineFacet((host) => {
 					const listName = Object.hasOwn(answers, thing) ? answers[thing]!.name : "Task list";
 
 					const shouldUseJj = useJjWorkspace ?? task.useJjWorkspace ?? false;
-					let wsName = task.jjWorkspaceName;
-					let wsPath = task.jjWorkspacePath;
-					let workFolder = task.targetRepo?.trim() || "";
-					if (workFolder && shouldUseJj && !wsPath && existsSync(join(workFolder, ".jj"))) {
-						const createdWs = createJjWorkspace(workFolder, task.id, task.title);
-						wsName = createdWs.name;
-						wsPath = createdWs.path;
-						workFolder = createdWs.path;
-					} else if (wsPath && existsSync(wsPath)) {
-						workFolder = wsPath;
-					}
+					const { wsName, wsPath, workFolder } = await ensureTaskJjWorkspace(task, shouldUseJj, ctx);
 
 					const effectiveTask: Task = {
 						...task,
