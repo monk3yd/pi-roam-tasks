@@ -385,6 +385,85 @@ export default defineFacet((host) => {
 					return { task: updated!, session };
 				},
 
+				dispatchToCoordinator: async (
+					{ id, coordinator, useJjWorkspace }: { id: TaskId; coordinator?: string; useJjWorkspace?: boolean },
+					ctx: Ctx<PiRoamPrincipal>,
+				) => {
+					const principal = ctx.principal;
+					if (principal?.kind !== "person") {
+						throw forbidden("monk3yd.tasks: only a person can dispatch a task", {
+							message: messages.message("onlyPersonDelegates"),
+						});
+					}
+					const bridge = (globalThis as Record<symbol, unknown>)[Symbol.for("badlogic.coordinator.bridge")] as
+						| {
+								dispatchThread?: (
+									args: { coordinator?: string; title: string; brief: string; words?: string },
+									ctx: Ctx<PiRoamPrincipal>,
+								) => Promise<{ ok: boolean; coordinator?: string; thread?: SessionId; error?: string }>;
+						  }
+						| undefined;
+					if (!bridge?.dispatchThread) {
+						throw invalid("args", "badlogic.coordinator is not loaded");
+					}
+
+					const currentList = await until(tasks.value, () => true, ctx);
+					const task = currentList.find((item) => item.id === id);
+					if (task === undefined) throw taskNotFound(id);
+
+					const answers = await until(given, () => true, ctx);
+					const listName = Object.hasOwn(answers, thing) ? answers[thing]!.name : "Task list";
+
+					const shouldUseJj = useJjWorkspace ?? task.useJjWorkspace ?? false;
+					let wsName = task.jjWorkspaceName;
+					let wsPath = task.jjWorkspacePath;
+					if (task.targetRepo && shouldUseJj && !wsPath && existsSync(join(task.targetRepo, ".jj"))) {
+						const createdWs = createJjWorkspace(task.targetRepo, task.id, task.title);
+						wsName = createdWs.name;
+						wsPath = createdWs.path;
+					}
+
+					const effectiveTask: Task = {
+						...task,
+						...(wsName ? { jjWorkspaceName: wsName } : {}),
+						...(wsPath ? { jjWorkspacePath: wsPath } : {}),
+					};
+					const brief = formatDelegationPrompt({ listId: thing, listName, task: effectiveTask });
+					const res = await bridge.dispatchThread(
+						{
+							...(coordinator ? { coordinator } : {}),
+							title: task.title.slice(0, 180),
+							brief,
+							...(task.notes ? { words: task.notes } : {}),
+						},
+						ctx,
+					);
+					if (!res.ok || !res.thread || !res.coordinator) {
+						throw invalid("args", res.error ?? "Coordinator refused dispatch");
+					}
+
+					let updated: Task | undefined;
+					await tasks.update((list) => {
+						const idx = list.findIndex((item) => item.id === id);
+						if (idx === -1) throw taskNotFound(id);
+						const prev = list[idx]!;
+						const next: Task = {
+							...prev,
+							status: "in_progress",
+							sessionId: res.thread!,
+							...(wsName ? { jjWorkspaceName: wsName } : {}),
+							...(wsPath ? { jjWorkspacePath: wsPath } : {}),
+							updatedAt: Date.now() as EpochMs,
+						};
+						updated = next;
+						const copy = [...list];
+						copy[idx] = next;
+						return copy;
+					}, ctx);
+
+					return { task: updated!, coordinator: res.coordinator, thread: res.thread };
+				},
+
 				cleanupWorkspace: async ({ id }: { id: TaskId }, ctx: Ctx<PiRoamPrincipal>) => {
 					const currentList = await until(tasks.value, () => true, ctx);
 					const task = currentList.find((item) => item.id === id);

@@ -154,6 +154,11 @@ export const TaskListKind = tasksPlugin.thing("list", {
 		remove: method(obj({ id: TaskId }), obj({ removed: bool() })),
 		/** Delegates a task to the current session's agent, or creates a new session (optionally in a sibling colocated jj workspace). */
 		delegate: method(DelegateArgs, obj({ task: Task, session: SessionId })),
+		/** Dispatches a task as a managed thread to a Coordinator workspace via decoupled runtime bridge. */
+		dispatchToCoordinator: method(
+			obj({ id: TaskId, coordinator: opt(str()), useJjWorkspace: opt(bool()) }),
+			obj({ task: Task, coordinator: str(), thread: SessionId }),
+		),
 		/** Safely forgets and deletes a clean colocated jj workspace attached to a task. */
 		cleanupWorkspace: method(obj({ id: TaskId }), obj({ task: Task, removedPath: union([str(), nul()]) })),
 	},
@@ -161,7 +166,7 @@ export const TaskListKind = tasksPlugin.thing("list", {
 		read: { label: messages.message("tickRead"), gives: ["tasks", "repos"], atLeast: viewer },
 		write: {
 			label: messages.message("tickWrite"),
-			gives: ["read", "add", "update", "remove", "delegate", "cleanupWorkspace"],
+			gives: ["read", "add", "update", "remove", "delegate", "dispatchToCoordinator", "cleanupWorkspace"],
 			atLeast: participant,
 		},
 	},

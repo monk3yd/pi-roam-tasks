@@ -8,6 +8,7 @@ import { defineFacet, PI_WORKSPACE, type ThingId, Translations, uuidv7 } from "@
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	AddIcon,
+	CallSplitIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	type Command,
@@ -285,6 +286,24 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 						id: task.id,
 						...(task.useJjWorkspace !== undefined ? { useJjWorkspace: task.useJjWorkspace } : {}),
 						requestId: uuidv7(),
+					},
+					ctx,
+				),
+			);
+		} finally {
+			setDelegatingId(null);
+		}
+	}
+
+	async function handleDispatchCoordinator(task: Task) {
+		if (write === undefined) return;
+		setDelegatingId(task.id);
+		try {
+			await action.run((ctx) =>
+				write.dispatchToCoordinator(
+					{
+						id: task.id,
+						...(task.useJjWorkspace !== undefined ? { useJjWorkspace: task.useJjWorkspace } : {}),
 					},
 					ctx,
 				),
@@ -796,18 +815,32 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 
 																	<div className={styles.cardActions}>
 																		{!isClosed && !task.sessionId && (
-																			<Button
-																				type="button"
-																				hierarchy="tertiary"
-																				density="compact"
-																				data-task-delegate={task.id}
-																				disabled={action.pending}
-																				pending={isDelegating}
-																				onClick={() => void handleDelegate(task)}
-																			>
-																				<SmartToyIcon />
-																				{isDelegating ? t("delegating") : t("delegate")}
-																			</Button>
+																			<>
+																				<IconButton
+																					type="button"
+																					hierarchy="tertiary"
+																					density="compact"
+																					aria-label="Send to Coordinator"
+																					title="Send to Coordinator thread"
+																					data-task-coordinator={task.id}
+																					disabled={action.pending}
+																					onClick={() => void handleDispatchCoordinator(task)}
+																				>
+																					<CallSplitIcon />
+																				</IconButton>
+																				<Button
+																					type="button"
+																					hierarchy="tertiary"
+																					density="compact"
+																					data-task-delegate={task.id}
+																					disabled={action.pending}
+																					pending={isDelegating}
+																					onClick={() => void handleDelegate(task)}
+																				>
+																					<SmartToyIcon />
+																					{isDelegating ? t("delegating") : t("delegate")}
+																				</Button>
+																			</>
 																		)}
 																		{isClosed && task.jjWorkspaceName && (
 																			<Button
