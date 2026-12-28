@@ -3,11 +3,13 @@
 // drag-and-drop, inline editing, repo/source filters, colocated `jj` workspace isolation,
 // clickable session links, Coding rail button, mentions, and translations.
 
-import { Button, Chip, IconButton, Input, Text, TextArea } from "@earendil-works/elanor-react";
+import { Button, Chip, IconButton, Input, Menu, Text, TextArea, Tooltip } from "@earendil-works/elanor-react";
 import { defineFacet, PI_WORKSPACE, type ThingId, Translations, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	AddIcon,
+	type AppProps,
+	appView,
 	CallSplitIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
@@ -30,6 +32,7 @@ import {
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows } from "@earendil-works/pi-roam/v1/web/coding";
+import { homePart } from "@earendil-works/pi-roam/v1/web/home";
 import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
 import {
 	type SessionPart,
@@ -38,6 +41,7 @@ import {
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type DragEvent, type FormEvent, type KeyboardEvent, useMemo, useState } from "react";
+import { TasksAppView } from "./app.tsx";
 import {
 	type Task,
 	type TaskId,
@@ -47,8 +51,10 @@ import {
 	type TaskRepo,
 	type TaskSource,
 	type TaskStatus,
+	TasksApp,
 } from "./contract.ts";
 import { TasksPane, tasksPaneRoute } from "./contract.web.ts";
+import { TasksTile } from "./home-tile.tsx";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 import styles from "./tasks.module.css";
@@ -77,7 +83,7 @@ const TASKS_SIDE_PARTS: readonly SessionPart[] = [
 	}),
 ];
 
-const TASKS_READ = ["tasks", "repos"] as const;
+const TASKS_READ = ["tasks", "repos", "inSession", "coordinatorAvailable"] as const;
 const HUB_QUERY = { kind: TaskListKind } as const;
 
 type ColumnDef = {
@@ -152,11 +158,23 @@ export default defineFacet((_host, self) => {
 		},
 	]);
 
+	appView(self, {
+		id: TasksApp,
+		title: messages.message("app"),
+		icon: TaskAltIcon,
+		component: TasksAppEntry,
+	});
+	homePart(self, { slot: "tile", part: tasksPlugin.id("tile"), component: TasksTile });
+
 	thingMention(self, TaskListKind, { title: messages.message("kindTitle"), icon: TaskAltIcon });
 	self.contribute(SessionParts, TASKS_SIDE_PARTS);
 	command(self, OpenTasksPaneCommand);
 	self.contribute(Translations, messages.translations);
 });
+
+function TasksAppEntry(props: AppProps) {
+	return <TasksAppView {...props} renderBoard={(held) => <TaskListBoard held={held} />} />;
+}
 
 function TasksSidePane() {
 	const lists = useThings(PI_WORKSPACE, HUB_QUERY);
@@ -181,7 +199,7 @@ function TaskListScreen({ held }: ThingViewProps<typeof TaskListKind, typeof TAS
 }
 
 function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskListKind, typeof TASKS_READ>["held"] }) {
-	const { tasks, repos } = held.data;
+	const { tasks, repos, inSession, coordinatorAvailable } = held.data;
 	const write = held.can.write;
 	const action = useAction(held);
 	const links = useLinks();
@@ -312,6 +330,20 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 			setDelegatingId(null);
 		}
 	}
+
+	async function handleStart(task: Task) {
+		if (!inSession && coordinatorAvailable) {
+			await handleDispatchCoordinator(task);
+		} else {
+			await handleDelegate(task);
+		}
+	}
+
+	const defaultStartHint = inSession
+		? t("startInSessionHint")
+		: coordinatorAvailable
+			? t("startInCoordinatorHint")
+			: t("startInNewSessionHint");
 
 	function handleCleanupWs(task: Task) {
 		if (write === undefined) return;
@@ -587,6 +619,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 											const isDone = task.status === "done";
 											const isClosed = isDone || task.status === "abandoned";
 											const isDelegating = delegatingId === task.id;
+											const startLabel = isDelegating ? t("delegating") : defaultStartHint;
 											const isEditing = editingId === task.id && write !== undefined;
 											return (
 												<li
@@ -815,32 +848,84 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 
 																	<div className={styles.cardActions}>
 																		{!isClosed && !task.sessionId && (
-																			<>
-																				<IconButton
-																					type="button"
-																					hierarchy="tertiary"
-																					density="compact"
-																					aria-label="Send to Coordinator"
-																					title="Send to Coordinator thread"
-																					data-task-coordinator={task.id}
-																					disabled={action.pending}
-																					onClick={() => void handleDispatchCoordinator(task)}
-																				>
-																					<CallSplitIcon />
-																				</IconButton>
-																				<Button
-																					type="button"
-																					hierarchy="tertiary"
-																					density="compact"
-																					data-task-delegate={task.id}
-																					disabled={action.pending}
-																					pending={isDelegating}
-																					onClick={() => void handleDelegate(task)}
-																				>
-																					<SmartToyIcon />
-																					{isDelegating ? t("delegating") : t("delegate")}
-																				</Button>
-																			</>
+																			<div className={styles.startGroup}>
+																				<Tooltip.Root>
+																					<Tooltip.Trigger
+																						render={
+																							<IconButton
+																								type="button"
+																								hierarchy="tertiary"
+																								density="compact"
+																								className={styles.startPrimary}
+																								aria-label={startLabel}
+																								title={startLabel}
+																								data-task-delegate={task.id}
+																								data-delegating={
+																									isDelegating ? "true" : undefined
+																								}
+																								disabled={action.pending}
+																								onClick={() => void handleStart(task)}
+																							/>
+																						}
+																					>
+																						<CallSplitIcon />
+																					</Tooltip.Trigger>
+																					<Tooltip.Portal>
+																						<Tooltip.Positioner sideOffset={6}>
+																							<Tooltip.Popup>{startLabel}</Tooltip.Popup>
+																						</Tooltip.Positioner>
+																					</Tooltip.Portal>
+																				</Tooltip.Root>
+																				{coordinatorAvailable && (
+																					<Menu.Root>
+																						<Menu.Trigger
+																							render={
+																								<IconButton
+																									type="button"
+																									hierarchy="tertiary"
+																									density="compact"
+																									className={styles.startTrigger}
+																									aria-label={t("startOptions")}
+																									title={t("startOptions")}
+																									data-task-start-menu={task.id}
+																									disabled={action.pending}
+																								/>
+																							}
+																						>
+																							<ExpandMoreIcon />
+																						</Menu.Trigger>
+																						<Menu.Portal>
+																							<Menu.Positioner align="end" sideOffset={4}>
+																								<Menu.Popup>
+																									{inSession ? (
+																										<Menu.Item
+																											closeOnClick
+																											data-task-coordinator={task.id}
+																											icon={<CallSplitIcon />}
+																											onClick={() =>
+																												void handleDispatchCoordinator(task)
+																											}
+																										>
+																											{t("dispatchCoordinator")}
+																										</Menu.Item>
+																									) : (
+																										<Menu.Item
+																											closeOnClick
+																											data-task-standalone={task.id}
+																											icon={<SmartToyIcon />}
+																											onClick={() =>
+																												void handleDelegate(task)
+																											}
+																										>
+																											{t("standaloneSession")}
+																										</Menu.Item>
+																									)}
+																								</Menu.Popup>
+																							</Menu.Positioner>
+																						</Menu.Portal>
+																					</Menu.Root>
+																				)}
+																			</div>
 																		)}
 																		{isClosed && task.jjWorkspaceName && (
 																			<Button

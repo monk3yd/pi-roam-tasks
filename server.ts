@@ -27,12 +27,21 @@ import {
 	makeWorkspace,
 	ServerRuntime,
 	SessionAccess,
+	serveSelections,
 	Things,
 	thingServer,
 	WorkspaceKindOf,
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type DelegateArgs, Task, type TaskId, type TaskInput, TaskListKind, type TaskUpdate } from "./contract.ts";
+import {
+	AllTaskLists,
+	type DelegateArgs,
+	Task,
+	type TaskId,
+	type TaskInput,
+	TaskListKind,
+	type TaskUpdate,
+} from "./contract.ts";
 import { cleanupJjWorkspace, createJjWorkspace, defaultReposRoot, discoverRepos } from "./jj-workspace.ts";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
@@ -43,6 +52,23 @@ const TasksValue = tasksPlugin.thingValue(TaskListKind, "tasks", {
 	schema: arr(Task),
 	empty: [],
 });
+
+const COORDINATOR_BRIDGE = Symbol.for("badlogic.coordinator.bridge");
+
+type CoordinatorBridge = {
+	dispatchThread?: (
+		args: { coordinator?: string; title: string; brief: string; words?: string; folder?: string },
+		ctx: Ctx<PiRoamPrincipal>,
+	) => Promise<{ ok: boolean; coordinator?: string; thread?: SessionId; error?: string }>;
+};
+
+function getCoordinatorBridge(): CoordinatorBridge | undefined {
+	return (globalThis as Record<symbol, unknown>)[COORDINATOR_BRIDGE] as CoordinatorBridge | undefined;
+}
+
+function hasCoordinatorBridge(): boolean {
+	return typeof getCoordinatorBridge()?.dispatchThread === "function";
+}
 
 async function resolveThisDeviceMachineId(ctx: Ctx<PiRoamPrincipal>): Promise<MachineId | null> {
 	try {
@@ -60,6 +86,8 @@ async function resolveThisDeviceMachineId(ctx: Ctx<PiRoamPrincipal>): Promise<Ma
 }
 
 export default defineFacet((host) => {
+	serveSelections(host, [AllTaskLists]);
+
 	const listHandles = new Map<
 		string,
 		{
@@ -222,6 +250,8 @@ export default defineFacet((host) => {
 			const impl = {
 				tasks: () => tasks.value,
 				repos: () => reposValue,
+				inSession: () => self.derive([place], ([kind]) => kind === SessionWorkspace.name),
+				coordinatorAvailable: () => constant(hasCoordinatorBridge()),
 
 				add: async (args: TaskInput, ctx: Ctx<PiRoamPrincipal>) => {
 					const now = Date.now() as EpochMs;
@@ -395,14 +425,7 @@ export default defineFacet((host) => {
 							message: messages.message("onlyPersonDelegates"),
 						});
 					}
-					const bridge = (globalThis as Record<symbol, unknown>)[Symbol.for("badlogic.coordinator.bridge")] as
-						| {
-								dispatchThread?: (
-									args: { coordinator?: string; title: string; brief: string; words?: string },
-									ctx: Ctx<PiRoamPrincipal>,
-								) => Promise<{ ok: boolean; coordinator?: string; thread?: SessionId; error?: string }>;
-						  }
-						| undefined;
+					const bridge = getCoordinatorBridge();
 					if (!bridge?.dispatchThread) {
 						throw invalid("args", "badlogic.coordinator is not loaded");
 					}
@@ -417,10 +440,14 @@ export default defineFacet((host) => {
 					const shouldUseJj = useJjWorkspace ?? task.useJjWorkspace ?? false;
 					let wsName = task.jjWorkspaceName;
 					let wsPath = task.jjWorkspacePath;
-					if (task.targetRepo && shouldUseJj && !wsPath && existsSync(join(task.targetRepo, ".jj"))) {
-						const createdWs = createJjWorkspace(task.targetRepo, task.id, task.title);
+					let workFolder = task.targetRepo?.trim() || "";
+					if (workFolder && shouldUseJj && !wsPath && existsSync(join(workFolder, ".jj"))) {
+						const createdWs = createJjWorkspace(workFolder, task.id, task.title);
 						wsName = createdWs.name;
 						wsPath = createdWs.path;
+						workFolder = createdWs.path;
+					} else if (wsPath && existsSync(wsPath)) {
+						workFolder = wsPath;
 					}
 
 					const effectiveTask: Task = {
@@ -435,6 +462,7 @@ export default defineFacet((host) => {
 							title: task.title.slice(0, 180),
 							brief,
 							...(task.notes ? { words: task.notes } : {}),
+							...(workFolder ? { folder: workFolder } : {}),
 						},
 						ctx,
 					);

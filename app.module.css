@@ -1,0 +1,208 @@
+/* The Tasks app: home list of task lists across workspaces/sessions, and full-screen focused board frame.
+ * An app draws the main area to its edges, so each view insets what it draws. Elanor's tokens only. */
+
+.screen {
+	flex: 1;
+	min-block-size: 0;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+	--edge: var(--semantic-dimension-space-padding-large);
+	--head: calc(var(--semantic-dimension-size-large) + var(--semantic-dimension-space-padding-xx-small));
+}
+
+.bar {
+	flex: none;
+	min-block-size: var(--head);
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--edge);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.barStart {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.barBack {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.barBack:hover {
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.barBack:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.barBack svg {
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+}
+
+.barName {
+	min-inline-size: 0;
+	overflow: hidden;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.barPlace {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.barPlace::before {
+	content: "·";
+	margin-inline-end: var(--semantic-dimension-space-gap-small);
+}
+
+.barAction {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.barAction:hover {
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.barAction:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.boardFrame {
+	flex: 1;
+	min-block-size: 0;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.page {
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+.home {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	max-inline-size: 48rem;
+	margin-inline: auto;
+}
+
+.group {
+	display: flex;
+	flex-direction: column;
+}
+
+.row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	color: inherit;
+	font: var(--semantic-typography-ui-primary);
+	text-decoration: none;
+}
+
+.row:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.row:active {
+	background: var(--semantic-color-background-fill-ghost-active);
+}
+
+.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.mark {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	display: grid;
+	place-items: center;
+	block-size: 1lh;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.mark svg {
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+}
+
+.words {
+	flex: 1;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.name {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.line,
+.time {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.line {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.time {
+	flex: none;
+	line-height: 1lh;
+}
+
+.quiet {
+	margin: auto;
+	padding: var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+@media (width < 48rem) {
+	.screen {
+		--edge: var(--semantic-dimension-space-padding-medium);
+	}
+}

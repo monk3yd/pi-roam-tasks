@@ -131,19 +131,23 @@ export type DelegateArgs = Static<typeof DelegateArgs>;
 /** A task list's main view (`monk3yd.tasks.list`). */
 export const TaskListView = tasksPlugin.view("list");
 
+/** The Tasks app (`monk3yd.tasks.app`): browse all task lists and open full-screen Kanban boards. */
+export const TasksApp = tasksPlugin.app("app");
+
 /** A task list: holds tasks and supports CRUD, jj workspace isolation, plus agent delegation. */
 export const TaskListKind = tasksPlugin.thing("list", {
 	version: 1,
 	make: {
 		atLeast: editor,
 	},
-	seed: { name: "Tasks", input: {} },
 	input: obj({
 		tasks: opt(arr(TaskInput, { max: MAKE_TASKS_MAX })),
 	}),
 	state: {
 		tasks: arr(Task),
 		repos: arr(TaskRepo),
+		inSession: bool(),
+		coordinatorAvailable: bool(),
 	},
 	methods: {
 		/** Adds a new task to the list (dedupes active tasks with matching `sourceRef`). */
@@ -163,7 +167,11 @@ export const TaskListKind = tasksPlugin.thing("list", {
 		cleanupWorkspace: method(obj({ id: TaskId }), obj({ task: Task, removedPath: union([str(), nul()]) })),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["tasks", "repos"], atLeast: viewer },
+		read: {
+			label: messages.message("tickRead"),
+			gives: ["tasks", "repos", "inSession", "coordinatorAvailable"],
+			atLeast: viewer,
+		},
 		write: {
 			label: messages.message("tickWrite"),
 			gives: ["read", "add", "update", "remove", "delegate", "dispatchToCoordinator", "cleanupWorkspace"],
@@ -177,3 +185,10 @@ export type TaskListId = IdOf<typeof TaskListKind>;
 
 /** Schema for a `TaskListId`. */
 export const TaskListId = str<TaskListId>();
+
+/** Every task list visible under a workspace subtree, newest first. */
+export const AllTaskLists = tasksPlugin.selection("all-lists", {
+	kinds: [TaskListKind],
+	depth: "everything",
+	sort: [{ by: "madeAt", dir: "desc" }],
+});
