@@ -3,7 +3,7 @@
 // drag-and-drop, inline editing, repo/source filters, colocated `jj` workspace isolation,
 // clickable session links, Coding rail button, mentions, and translations.
 
-import { Button, Chip, IconButton, Input, Menu, Popover, Text, TextArea, Tooltip } from "@earendil-works/elanor-react";
+import { Button, IconButton, Input, Menu, Popover, Text, TextArea, Tooltip } from "@earendil-works/elanor-react";
 import { defineFacet, PI_WORKSPACE, type ThingId, Translations, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -484,28 +484,30 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 		<div className={styles.root} data-tasks-kanban>
 			<div className={styles.header}>
 				<div className={styles.counts}>
-					<Chip.Root variant="soft" density="compact">
-						<Chip.Label data-tasks-open-count={openCount}>
-							{openCount} {t("filterOpen").toLowerCase()}
-						</Chip.Label>
-					</Chip.Root>
-					<Chip.Root variant="outline" density="compact" semantic={doneCount > 0 ? "positive" : "neutral"}>
-						<Chip.Label data-tasks-done-count={doneCount}>
-							{doneCount} {t("filterDone").toLowerCase()}
-						</Chip.Label>
-					</Chip.Root>
+					<span className={styles.badge} data-tasks-open-count={openCount}>
+						{openCount} {t("filterOpen").toLowerCase()}
+					</span>
+					<span
+						className={`${styles.badge} ${doneCount > 0 ? styles.badgePositive : styles.badgeNeutral}`}
+						data-tasks-done-count={doneCount}
+					>
+						{doneCount} {t("filterDone").toLowerCase()}
+					</span>
 					{write === undefined && (
-						<Chip.Root variant="outline" density="compact">
-							<Chip.Label>{t("readOnly")}</Chip.Label>
-						</Chip.Root>
+						<span className={`${styles.badge} ${styles.badgeNeutral}`}>{t("readOnly")}</span>
 					)}
 				</div>
 
 				<div className={styles.filterRow}>
-					<Input placeholder="Filter cards…" value={search} onChange={(event) => setSearch(event.target.value)} />
+					<Input
+						className={`${styles.fieldMd} ${styles.searchInput}`}
+						placeholder="Filter cards…"
+						value={search}
+						onChange={(event) => setSearch(event.target.value)}
+					/>
 					<select
 						aria-label="Filter by repository"
-						className={styles.select}
+						className={styles.fieldMd}
 						value={repoFilter}
 						onChange={(event) => setRepoFilter(event.target.value)}
 					>
@@ -519,7 +521,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 					</select>
 					<select
 						aria-label="Filter by source"
-						className={styles.select}
+						className={styles.fieldMd}
 						value={sourceFilter}
 						onChange={(event) => setSourceFilter(event.target.value as "all" | TaskSource)}
 					>
@@ -532,7 +534,8 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 					<Button
 						type="button"
 						hierarchy="tertiary"
-						density="compact"
+						aria-pressed={showAbandoned}
+						className={`${styles.btnMd} ${showAbandoned ? styles.btnSubtle : styles.btnGhost}`}
 						onClick={() => setShowAbandoned((prev) => !prev)}
 					>
 						{showAbandoned ? "Hide abandoned" : `Abandoned (${abandonedCount})`}
@@ -544,7 +547,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 				<form className={styles.composer} onSubmit={handleAdd}>
 					<div className={styles.composerRow}>
 						<Input
-							className={styles.titleInput}
+							className={`${styles.fieldMd} ${styles.titleInput}`}
 							data-tasks-title-input
 							placeholder={t("addPlaceholder")}
 							value={title}
@@ -552,7 +555,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 						/>
 						<select
 							aria-label="Priority"
-							className={styles.select}
+							className={styles.fieldMd}
 							value={newPriority}
 							onChange={(event) => setNewPriority(event.target.value as TaskPriority)}
 						>
@@ -562,7 +565,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 						</select>
 						<select
 							aria-label="Target repository"
-							className={styles.select}
+							className={styles.fieldMd}
 							value={newRepo}
 							onChange={(event) => {
 								const next = event.target.value;
@@ -589,11 +592,18 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 								jj ws
 							</label>
 						) : null}
-						<Button type="button" hierarchy="tertiary" onClick={() => setShowNotes((prev) => !prev)}>
+						<Button
+							type="button"
+							hierarchy="tertiary"
+							aria-expanded={showNotes}
+							className={`${styles.btnMd} ${showNotes ? styles.btnSubtle : styles.btnGhost}`}
+							onClick={() => setShowNotes((prev) => !prev)}
+						>
 							{t("addNotes")}
 						</Button>
 						<Button
 							type="submit"
+							className={`${styles.btnMd} ${styles.btnPrimary}`}
 							data-tasks-add-button
 							disabled={title.trim().length === 0 || action.pending}
 							pending={action.pending && delegatingId === null}
@@ -604,6 +614,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 					</div>
 					{showNotes && (
 						<TextArea
+							className={styles.textAreaControl}
 							data-tasks-notes-input
 							placeholder={t("notesPlaceholder")}
 							value={notes}
@@ -705,12 +716,14 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 															onSubmit={(event) => void handleSaveEdit(event, task)}
 														>
 															<Input
+																className={styles.fieldMd}
 																data-task-edit-title
 																placeholder={t("addPlaceholder")}
 																value={editTitle}
 																onChange={(event) => setEditTitle(event.target.value)}
 															/>
 															<TextArea
+																className={styles.textAreaControl}
 																data-task-edit-notes
 																placeholder={t("notesPlaceholder")}
 																value={editNotes}
@@ -721,7 +734,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																<div className={styles.editMetaGrid}>
 																	<select
 																		aria-label="Stage"
-																		className={styles.select}
+																		className={styles.fieldMd}
 																		value={editStatus}
 																		onChange={(event) =>
 																			setEditStatus(event.target.value as TaskStatus)
@@ -735,7 +748,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																	</select>
 																	<select
 																		aria-label="Priority"
-																		className={styles.select}
+																		className={styles.fieldMd}
 																		value={editPriority}
 																		onChange={(event) =>
 																			setEditPriority(event.target.value as TaskPriority)
@@ -748,7 +761,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																</div>
 																<select
 																	aria-label="Target repository"
-																	className={styles.select}
+																	className={styles.fieldMd}
 																	value={editRepo}
 																	onChange={(event) => {
 																		const next = event.target.value;
@@ -776,6 +789,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																	</label>
 																) : null}
 																<Input
+																	className={styles.fieldMd}
 																	data-task-edit-assignee
 																	placeholder={t("assigneePlaceholder")}
 																	value={editAssignee}
@@ -786,14 +800,14 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																<Button
 																	type="button"
 																	hierarchy="tertiary"
-																	density="compact"
+																	className={`${styles.btnMd} ${styles.btnGhost}`}
 																	onClick={cancelEdit}
 																>
 																	{t("cancel")}
 																</Button>
 																<Button
 																	type="submit"
-																	density="compact"
+																	className={`${styles.btnMd} ${styles.btnPrimary}`}
 																	data-task-edit-save
 																	disabled={editTitle.trim().length === 0 || action.pending}
 																	pending={action.pending}
@@ -909,7 +923,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																		) : null}
 																		{task.sessionId ? (
 																			<a
-																				className={styles.sessionLink}
+																				className={`${styles.iconSmGhost} ${styles.sessionLinkHover}`}
 																				aria-label={t(
 																					"openSession",
 																					shortSessionId(task.sessionId),
@@ -944,7 +958,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																								type="button"
 																								hierarchy="tertiary"
 																								density="compact"
-																								className={`${styles.mergeBtn} ${mergeSent ? styles.mergeBtnSent : ""}`}
+																								className={`${styles.iconSmSubtle} ${styles.mergeBtn} ${mergeSent ? styles.mergeBtnSent : ""}`}
 																								aria-label={
 																									mergeSent
 																										? t("approveMergeSent")
@@ -1043,7 +1057,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																									<Button
 																										type="button"
 																										hierarchy="tertiary"
-																										density="compact"
+																										className={`${styles.btnMd} ${styles.btnGhost}`}
 																										data-task-merge-cancel={task.id}
 																										disabled={isMerging}
 																										onClick={(event) => {
@@ -1057,7 +1071,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																										type="button"
 																										hierarchy="primary"
 																										semantic="positive"
-																										density="compact"
+																										className={`${styles.btnMd} ${styles.btnPrimary}`}
 																										data-task-merge-submit={task.id}
 																										disabled={action.pending}
 																										pending={isMerging}
@@ -1185,7 +1199,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																							type="button"
 																							hierarchy="tertiary"
 																							density="compact"
-																							className={styles.quietIconBtn}
+																							className={styles.iconSmGhost}
 																							aria-label={t("cardActions")}
 																							title={t("cardActions")}
 																							data-task-menu={task.id}

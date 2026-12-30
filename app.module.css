@@ -34,11 +34,14 @@
 	flex: none;
 	display: inline-flex;
 	align-items: center;
+	block-size: var(--semantic-dimension-size-medium);
+	box-sizing: border-box;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+	font-weight: 500;
 	text-decoration: none;
-	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
 	border-radius: var(--semantic-dimension-radius-medium);
 }
 
@@ -82,10 +85,15 @@
 
 .barAction {
 	flex: none;
+	display: inline-flex;
+	align-items: center;
+	block-size: var(--semantic-dimension-size-medium);
+	box-sizing: border-box;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+	font-weight: 500;
 	text-decoration: none;
-	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
 	border-radius: var(--semantic-dimension-radius-medium);
 }
 
