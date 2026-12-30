@@ -34,13 +34,17 @@ import {
 import { type Budget, thingMention } from "@earendil-works/pi-roam/v1/worker/mentions";
 import {
 	ASSIGNEE_MAX,
+	JJ_WORKSPACE_NAME_MAX,
 	MAKE_TASKS_MAX,
 	NOTES_MAX,
+	REF_MAX,
 	Task,
 	TaskId,
 	TaskInput,
 	TaskListId,
 	TaskListKind,
+	TaskPriority,
+	TaskSource,
 	TaskStatus,
 	TITLE_MAX,
 } from "./contract.ts";
@@ -59,7 +63,7 @@ export default defineFacet((_host, self) => {
 });
 
 const INSTRUCTIONS = [
-	"A task list holds Kanban cards with status `todo` (Backlog), `in_progress` (Working), `review`, `blocked`, `done`, or `abandoned`, plus optional `notes`, `priority`, `source`, `sourceRef`, `targetRepo`, `useJjWorkspace`, `assignee`, and `sessionId`.",
+	"A task list holds Kanban cards with status `todo` (Backlog), `in_progress` (Working), `review`, `blocked`, `done`, or `abandoned`, plus optional `notes`, `priority`, `source`, `sourceRef`, `targetRepo`, `useJjWorkspace`, `jjWorkspaceName`, `jjWorkspacePath`, `assignee`, and `sessionId`.",
 	`Make a list with make, then show it beside the conversation with ${OPEN}({ thing: list }).`,
 	"When a person delegates a task to you, move it to `review` (not `done` directly) when finished, or `blocked` with a short note when you need a decision.",
 	"To delegate tasks yourself, spawn subagents (`pi__subagents__tools`) or message another session (`pi__sessions__session` / `pi__agent_to_agent__messages`) and record the `assignee` or `sessionId` on the task with `update`.",
@@ -137,12 +141,22 @@ function read() {
 function add() {
 	return defineTool({
 		name: "add",
-		description: `Adds a task to a task list (${LIST_FROM}). Answers \`{ task }\`.`,
+		description:
+			`Adds a task to a task list (${LIST_FROM}). Supports optional \`notes\`, \`assignee\`, \`status\` (default \`todo\`), ` +
+			"`priority`, `source`, `sourceRef`, `targetRepo`, `useJjWorkspace`, `jjWorkspaceName`, and `jjWorkspacePath`. Answers `{ task }`.",
 		parameters: obj({
 			list: TaskListId,
 			title: str({ min: 1, max: TITLE_MAX }),
 			notes: opt(str({ max: NOTES_MAX })),
 			assignee: opt(str({ max: ASSIGNEE_MAX })),
+			status: opt(TaskStatus),
+			priority: opt(TaskPriority),
+			source: opt(TaskSource),
+			sourceRef: opt(str({ max: REF_MAX })),
+			targetRepo: opt(str({ max: REF_MAX })),
+			useJjWorkspace: opt(bool()),
+			jjWorkspaceName: opt(str({ max: JJ_WORKSPACE_NAME_MAX })),
+			jjWorkspacePath: opt(str({ max: REF_MAX })),
 		}),
 		structuredOutputSchema: obj({ task: Task }),
 		execute: async ({ list, ...input }, _api, context) => {
@@ -160,13 +174,22 @@ function update() {
 		name: "update",
 		description:
 			`Updates a task in a task list (${LIST_FROM}): \`title\`, \`notes\` (null clears), \`status\` (` +
-			"`todo` | `in_progress` | `done`), `assignee` (null clears), or `sessionId` (null clears). Answers `{ task }`.",
+			"`todo` | `in_progress` | `review` | `blocked` | `done` | `abandoned`), `priority` (null clears), `source` (null clears), " +
+			"`sourceRef` (null clears), `targetRepo` (null clears), `useJjWorkspace`, `jjWorkspaceName` (null clears), " +
+			"`jjWorkspacePath` (null clears), `assignee` (null clears), or `sessionId` (null clears). Answers `{ task }`.",
 		parameters: obj({
 			list: TaskListId,
 			id: TaskId,
 			title: opt(str({ min: 1, max: TITLE_MAX })),
 			notes: opt(union([str({ max: NOTES_MAX }), nul()])),
 			status: opt(TaskStatus),
+			priority: opt(union([TaskPriority, nul()])),
+			source: opt(union([TaskSource, nul()])),
+			sourceRef: opt(union([str({ max: REF_MAX }), nul()])),
+			targetRepo: opt(union([str({ max: REF_MAX }), nul()])),
+			useJjWorkspace: opt(bool()),
+			jjWorkspaceName: opt(union([str({ max: JJ_WORKSPACE_NAME_MAX }), nul()])),
+			jjWorkspacePath: opt(union([str({ max: REF_MAX }), nul()])),
 			assignee: opt(union([str({ max: ASSIGNEE_MAX }), nul()])),
 			sessionId: opt(union([SessionId, nul()])),
 		}),

@@ -36,6 +36,9 @@ export const ASSIGNEE_MAX = 120;
 /** Maximum length of a repo path or dedupe ref. */
 export const REF_MAX = 1_024;
 
+/** Maximum length of a jj workspace name. */
+export const JJ_WORKSPACE_NAME_MAX = 200;
+
 /** Maximum number of initial tasks in a make call. */
 export const MAKE_TASKS_MAX = 100;
 
@@ -80,7 +83,7 @@ export const Task = obj({
 	sourceRef: opt(str({ max: REF_MAX })),
 	targetRepo: opt(str({ max: REF_MAX })),
 	useJjWorkspace: opt(bool()),
-	jjWorkspaceName: opt(str({ max: 200 })),
+	jjWorkspaceName: opt(str({ max: JJ_WORKSPACE_NAME_MAX })),
 	jjWorkspacePath: opt(str({ max: REF_MAX })),
 	assignee: opt(str({ max: ASSIGNEE_MAX })),
 	sessionId: opt(SessionId),
@@ -101,6 +104,8 @@ export const TaskInput = obj({
 	sourceRef: opt(str({ max: REF_MAX })),
 	targetRepo: opt(str({ max: REF_MAX })),
 	useJjWorkspace: opt(bool()),
+	jjWorkspaceName: opt(str({ max: JJ_WORKSPACE_NAME_MAX })),
+	jjWorkspacePath: opt(str({ max: REF_MAX })),
 });
 export type TaskInput = Static<typeof TaskInput>;
 
@@ -115,6 +120,8 @@ export const TaskUpdate = obj({
 	sourceRef: opt(union([str({ max: REF_MAX }), nul()])),
 	targetRepo: opt(union([str({ max: REF_MAX }), nul()])),
 	useJjWorkspace: opt(bool()),
+	jjWorkspaceName: opt(union([str({ max: JJ_WORKSPACE_NAME_MAX }), nul()])),
+	jjWorkspacePath: opt(union([str({ max: REF_MAX }), nul()])),
 	assignee: opt(union([str({ max: ASSIGNEE_MAX }), nul()])),
 	sessionId: opt(union([SessionId, nul()])),
 });

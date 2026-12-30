@@ -344,6 +344,8 @@ export default defineFacet((host) => {
 						setOrDelete(next, "assignee", args.assignee);
 						setOrDelete(next, "sourceRef", args.sourceRef);
 						setOrDelete(next, "targetRepo", args.targetRepo);
+						setOrDelete(next, "jjWorkspaceName", args.jjWorkspaceName);
+						setOrDelete(next, "jjWorkspacePath", args.jjWorkspacePath);
 						if (args.priority === null) delete next.priority;
 						else if (args.priority !== undefined) next.priority = args.priority;
 						if (args.source === null) delete next.source;
@@ -615,11 +617,9 @@ export default defineFacet((host) => {
 	});
 });
 
-function setOrDelete<K extends "notes" | "assignee" | "sourceRef" | "targetRepo">(
-	target: Task,
-	key: K,
-	value: string | null | undefined,
-): void {
+function setOrDelete<
+	K extends "notes" | "assignee" | "sourceRef" | "targetRepo" | "jjWorkspaceName" | "jjWorkspacePath",
+>(target: Task, key: K, value: string | null | undefined): void {
 	if (value === null) {
 		delete target[key];
 	} else if (value !== undefined) {
@@ -655,6 +655,10 @@ function createTask(input: TaskInput, now: EpochMs): Task {
 	} else if (input.useJjWorkspace !== undefined) {
 		task.useJjWorkspace = input.useJjWorkspace;
 	}
+	const jjWorkspaceName = input.jjWorkspaceName?.trim();
+	if (jjWorkspaceName) task.jjWorkspaceName = jjWorkspaceName;
+	const jjWorkspacePath = input.jjWorkspacePath?.trim();
+	if (jjWorkspacePath) task.jjWorkspacePath = jjWorkspacePath;
 	return task;
 }
 

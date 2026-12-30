@@ -381,3 +381,97 @@ it("stamps completedAt on transition to done, preserves it across done edits, an
 		await ks.close();
 	}
 });
+
+it("adds, updates, trims, and clears jj workspace and repo metadata fields", async () => {
+	const ann = await k.person("Ann");
+	const list = await k.thingIn(k.pi, "Workspace metadata");
+	await k.role(k.pi, list, { kind: "person", person: ann.person }, "participant");
+	await k.holding(ann, k.pi, list, async (ref, ctx) => {
+		const { task: added } = await ref.add!(
+			{
+				title: "Retroactive review task",
+				status: "review",
+				priority: "high",
+				source: "tech-watchlist",
+				sourceRef: "  gh:item-42  ",
+				targetRepo: "  /home/user/drive/alexandria  ",
+				useJjWorkspace: true,
+				jjWorkspaceName: "  alexandria-ws-howaboua  ",
+				jjWorkspacePath: "  /home/user/drive/alexandria-ws-howaboua  ",
+			},
+			ctx,
+		);
+		assert.equal(added.status, "review");
+		assert.equal(added.priority, "high");
+		assert.equal(added.source, "tech-watchlist");
+		assert.equal(added.sourceRef, "gh:item-42");
+		assert.equal(added.targetRepo, "/home/user/drive/alexandria");
+		assert.equal(added.useJjWorkspace, true);
+		assert.equal(added.jjWorkspaceName, "alexandria-ws-howaboua");
+		assert.equal(added.jjWorkspacePath, "/home/user/drive/alexandria-ws-howaboua");
+
+		const { task: blankIgnored } = await ref.add!(
+			{
+				title: "Blank workspace strings",
+				jjWorkspaceName: "   ",
+				jjWorkspacePath: "",
+			},
+			ctx,
+		);
+		assert.equal(blankIgnored.status, "todo");
+		assert.equal(blankIgnored.jjWorkspaceName, undefined);
+		assert.equal(blankIgnored.jjWorkspacePath, undefined);
+
+		const { task: attached } = await ref.update!(
+			{
+				id: blankIgnored.id,
+				priority: "low",
+				source: "manual",
+				sourceRef: "  ref-1  ",
+				targetRepo: "  /home/user/drive/repo  ",
+				useJjWorkspace: true,
+				jjWorkspaceName: "  repo-ws-demo  ",
+				jjWorkspacePath: "  /home/user/drive/repo-ws-demo  ",
+			},
+			ctx,
+		);
+		assert.equal(attached.priority, "low");
+		assert.equal(attached.source, "manual");
+		assert.equal(attached.sourceRef, "ref-1");
+		assert.equal(attached.targetRepo, "/home/user/drive/repo");
+		assert.equal(attached.useJjWorkspace, true);
+		assert.equal(attached.jjWorkspaceName, "repo-ws-demo");
+		assert.equal(attached.jjWorkspacePath, "/home/user/drive/repo-ws-demo");
+
+		const { task: cleared } = await ref.update!(
+			{
+				id: attached.id,
+				priority: null,
+				source: null,
+				sourceRef: null,
+				targetRepo: null,
+				jjWorkspaceName: null,
+				jjWorkspacePath: null,
+			},
+			ctx,
+		);
+		assert.equal(cleared.priority, undefined);
+		assert.equal(cleared.source, undefined);
+		assert.equal(cleared.sourceRef, undefined);
+		assert.equal(cleared.targetRepo, undefined);
+		assert.equal(cleared.jjWorkspaceName, undefined);
+		assert.equal(cleared.jjWorkspacePath, undefined);
+
+		const { task: clearedByEmpty } = await ref.update!(
+			{
+				id: added.id,
+				jjWorkspaceName: "   ",
+				jjWorkspacePath: "",
+			},
+			ctx,
+		);
+		assert.equal(clearedByEmpty.jjWorkspaceName, undefined);
+		assert.equal(clearedByEmpty.jjWorkspacePath, undefined);
+		assert.equal(clearedByEmpty.targetRepo, "/home/user/drive/alexandria");
+	});
+});
