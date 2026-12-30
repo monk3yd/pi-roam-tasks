@@ -8,6 +8,7 @@ import {
 	findRepoDiffsPart,
 	REPO_DIFFS_PART_ID,
 	resolveJjWorkspaceDiffOpener,
+	shortJjWorkspaceLabel,
 } from "../repo-diff-link.ts";
 
 const SESSION = "01900000-0000-7000-8000-0000000000aa" as SessionId;
@@ -161,5 +162,16 @@ describe("repo-diff-link", () => {
 
 		assert.ok(instanceWithJj);
 		assert.equal(instanceWithoutJj, undefined);
+	});
+
+	it("shortens colocated sibling jj workspace names without losing the meaningful slug", () => {
+		assert.equal(
+			shortJjWorkspaceLabel("comexsoft-ecs-ws-retry-backoff-a8b9c1", "comexsoft-ecs"),
+			"retry-backoff-a8b9c1",
+		);
+		assert.equal(shortJjWorkspaceLabel("pi-roam-tasks-ws-merge-signal"), "merge-signal");
+		assert.equal(shortJjWorkspaceLabel("custom-workspace"), "custom-workspace");
+		assert.equal(shortJjWorkspaceLabel("nixconf-ws-", "nixconf"), "nixconf-ws-");
+		assert.equal(shortJjWorkspaceLabel("  pi-roam-tasks-ws-card-ux  "), "card-ux");
 	});
 });

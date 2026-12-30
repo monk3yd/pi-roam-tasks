@@ -9,6 +9,31 @@ import type { SessionPart, SessionSide } from "@earendil-works/pi-roam/v1/web/tr
 /** The `monk3yd.jj` Repo diffs side pane id (matched via Pi Roam's per-host `SessionParts` registry). */
 export const REPO_DIFFS_PART_ID = "monk3yd.jj.repo-diffs";
 
+/**
+ * Produces a concise display slug for a colocated sibling jj workspace badge while keeping
+ * the full workspace name & path in `title` / `aria-label` tooltips.
+ * Examples:
+ * - `("comexsoft-ecs-ws-retry-backoff-a8b9c1", "comexsoft-ecs")` → `"retry-backoff-a8b9c1"`
+ * - `("pi-roam-tasks-ws-merge-signal")` → `"merge-signal"`
+ * - `("custom-workspace")` → `"custom-workspace"`
+ */
+export function shortJjWorkspaceLabel(workspaceName: string, repoName?: string | undefined): string {
+	const name = workspaceName.trim();
+	if (name.length === 0) return name;
+	const repo = repoName?.trim();
+	if (repo) {
+		const prefix = `${repo}-ws-`;
+		if (name.startsWith(prefix) && name.length > prefix.length) {
+			return name.slice(prefix.length);
+		}
+	}
+	const wsIdx = name.indexOf("-ws-");
+	if (wsIdx > 0 && wsIdx + 4 < name.length) {
+		return name.slice(wsIdx + 4);
+	}
+	return name;
+}
+
 /** Prefix segment that `monk3yd.jj`'s `repoDiffsRoute` uses for a pre-selected repo/workspace path. */
 const CWD_SEGMENT = "~cwd";
 
