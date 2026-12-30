@@ -2,7 +2,7 @@
 // fixed default visible count with expand/collapse toggle, zero global state).
 
 /** Default number of Done cards shown before expanding. */
-export const DEFAULT_VISIBLE_DONE = 5;
+export const DEFAULT_VISIBLE_DONE = 3;
 
 /** Minimal fields needed to sort Done tasks newest-completed first. */
 export type DoneSortableTask = {

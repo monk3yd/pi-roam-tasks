@@ -46,42 +46,42 @@ describe("done-view", () => {
 		);
 	});
 
-	it("caps visible Done cards at DEFAULT_VISIBLE_DONE (5) when unfiltered and collapsed", () => {
-		assert.equal(DEFAULT_VISIBLE_DONE, 5);
-		const tasks = Array.from({ length: 8 }, (_, idx) => makeDone(`t-${idx + 1}`, { completedAt: (idx + 1) * 100 }));
+	it("caps visible Done cards at DEFAULT_VISIBLE_DONE (3) when unfiltered and collapsed", () => {
+		assert.equal(DEFAULT_VISIBLE_DONE, 3);
+		const tasks = Array.from({ length: 6 }, (_, idx) => makeDone(`t-${idx + 1}`, { completedAt: (idx + 1) * 100 }));
 
 		const collapsed = sliceDoneColumn(tasks, { expanded: false, isFiltered: false });
-		assert.equal(collapsed.totalCount, 8);
+		assert.equal(collapsed.totalCount, 6);
 		assert.equal(collapsed.hiddenCount, 3);
 		assert.equal(collapsed.canExpand, true);
 		assert.equal(collapsed.canCollapse, false);
 		assert.deepEqual(
 			collapsed.visible.map((t) => t.id),
-			["t-8", "t-7", "t-6", "t-5", "t-4"],
+			["t-6", "t-5", "t-4"],
 		);
 
 		const expanded = sliceDoneColumn(tasks, { expanded: true, isFiltered: false });
-		assert.equal(expanded.totalCount, 8);
+		assert.equal(expanded.totalCount, 6);
 		assert.equal(expanded.hiddenCount, 0);
 		assert.equal(expanded.canExpand, false);
 		assert.equal(expanded.canCollapse, true);
 		assert.deepEqual(
 			expanded.visible.map((t) => t.id),
-			["t-8", "t-7", "t-6", "t-5", "t-4", "t-3", "t-2", "t-1"],
+			["t-6", "t-5", "t-4", "t-3", "t-2", "t-1"],
 		);
 	});
 
 	it("hides expand/collapse toggle when Done count is within default cap", () => {
-		const five = Array.from({ length: 5 }, (_, idx) => makeDone(`t-${idx + 1}`, { completedAt: idx + 1 }));
-		const result = sliceDoneColumn(five, { expanded: false, isFiltered: false });
-		assert.equal(result.totalCount, 5);
-		assert.equal(result.visible.length, 5);
+		const three = Array.from({ length: 3 }, (_, idx) => makeDone(`t-${idx + 1}`, { completedAt: idx + 1 }));
+		const result = sliceDoneColumn(three, { expanded: false, isFiltered: false });
+		assert.equal(result.totalCount, 3);
+		assert.equal(result.visible.length, 3);
 		assert.equal(result.hiddenCount, 0);
 		assert.equal(result.canExpand, false);
 		assert.equal(result.canCollapse, false);
 
-		const expandedFive = sliceDoneColumn(five, { expanded: true, isFiltered: false });
-		assert.equal(expandedFive.canCollapse, false);
+		const expandedThree = sliceDoneColumn(three, { expanded: true, isFiltered: false });
+		assert.equal(expandedThree.canCollapse, false);
 	});
 
 	it("shows all matching Done cards without hiding hits when a search or filter is active", () => {
