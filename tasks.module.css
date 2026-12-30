@@ -388,6 +388,46 @@
 	font-size: 0.8rem;
 }
 
+.doneToggleBtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	width: 100%;
+	height: var(--task-control-sm);
+	box-sizing: border-box;
+	padding: 0 8px;
+	border: 1px solid transparent;
+	border-radius: var(--task-radius-control);
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.75rem;
+	font-weight: 500;
+	line-height: 1;
+	cursor: pointer;
+	transition:
+		color 120ms ease,
+		background-color 120ms ease;
+}
+
+.doneToggleBtn:hover {
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.doneToggleBtn:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo, 2px) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.doneToggleBtn > svg {
+	width: var(--task-icon-sm);
+	height: var(--task-icon-sm);
+	flex-shrink: 0;
+	color: currentColor;
+}
+
 /* ---------- Cards ---------- */
 
 .card {

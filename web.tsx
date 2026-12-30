@@ -61,6 +61,7 @@ import {
 	TasksApp,
 } from "./contract.ts";
 import { TasksPane, tasksPaneRoute } from "./contract.web.ts";
+import { sliceDoneColumn } from "./done-view.ts";
 import { TasksTile } from "./home-tile.tsx";
 import { canOfferMergeSignal, dispatchConfirmedMerge, shortSessionId } from "./merge-signal.ts";
 import { messages } from "./messages.ts";
@@ -236,6 +237,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 	const [repoFilter, setRepoFilter] = useState("all");
 	const [sourceFilter, setSourceFilter] = useState<"all" | TaskSource>("all");
 	const [showAbandoned, setShowAbandoned] = useState(false);
+	const [showAllDone, setShowAllDone] = useState(false);
 
 	const [delegatingId, setDelegatingId] = useState<string | null>(null);
 	const [mergeConfirmId, setMergeConfirmId] = useState<string | null>(null);
@@ -282,6 +284,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 		});
 	}, [tasks, repoFilter, sourceFilter, search]);
 
+	const isFiltered = search.trim().length > 0 || repoFilter !== "all" || sourceFilter !== "all";
 	const openCount = tasks.filter((item) => item.status !== "done" && item.status !== "abandoned").length;
 	const doneCount = tasks.filter((item) => item.status === "done").length;
 	const abandonedCount = tasks.filter((item) => item.status === "abandoned").length;
@@ -630,6 +633,11 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 			<div className={styles.board}>
 				{visibleColumns.map((col) => {
 					const columnTasks = filteredTasks.filter((item) => item.status === col.status);
+					const doneSlice =
+						col.status === "done"
+							? sliceDoneColumn(columnTasks, { expanded: showAllDone, isFiltered })
+							: undefined;
+					const visibleColumnTasks = doneSlice ? doneSlice.visible : columnTasks;
 					const colIndex = STATUS_ORDER.indexOf(col.status);
 					const prevStatus = colIndex > 0 ? STATUS_ORDER[colIndex - 1] : undefined;
 					const nextStatus = colIndex < STATUS_ORDER.length - 1 ? STATUS_ORDER[colIndex + 1] : undefined;
@@ -675,7 +683,7 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 									<Text className={styles.columnEmpty}>{t("emptyColumn")}</Text>
 								) : (
 									<ul className={styles.columnList}>
-										{columnTasks.map((task) => {
+										{visibleColumnTasks.map((task) => {
 											const isDone = task.status === "done";
 											const isClosed = isDone || task.status === "abandoned";
 											const isDelegating = delegatingId === task.id;
@@ -1289,6 +1297,27 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 										})}
 									</ul>
 								))}
+							{!isCollapsed && doneSlice && (doneSlice.canExpand || doneSlice.canCollapse) && (
+								<button
+									type="button"
+									className={styles.doneToggleBtn}
+									aria-expanded={showAllDone}
+									data-kanban-done-toggle=""
+									onClick={() => setShowAllDone((prev) => !prev)}
+								>
+									{doneSlice.canExpand ? (
+										<>
+											<ExpandMoreIcon />
+											<span>{t("showMoreDone", doneSlice.hiddenCount)}</span>
+										</>
+									) : (
+										<>
+											<ExpandLessIcon />
+											<span>{t("showLessDone")}</span>
+										</>
+									)}
+								</button>
+							)}
 						</section>
 					);
 				})}

@@ -350,3 +350,34 @@ it("validates approveAndMerge requires review status, linked sessionId, send per
 		await ks.close();
 	}
 });
+
+it("stamps completedAt on transition to done, preserves it across done edits, and clears it when leaving done", async () => {
+	const ks = await kindServer({ name: tasksPlugin.name, root: ROOT, server: tasksServer }, TaskListKind, context);
+	try {
+		const ann = await ks.person("Ann");
+		const list = await ks.thingIn(ks.pi, "Done timestamps");
+		await ks.role(ks.pi, list, { kind: "person", person: ann.person }, "participant");
+		await ks.holding(ann, ks.pi, list, async (ref, ctx) => {
+			const { task: seededDone } = await ref.add!({ title: "Already done", status: "done" }, ctx);
+			assert.equal(typeof seededDone.completedAt, "number");
+			assert.equal(seededDone.completedAt, seededDone.createdAt);
+
+			const { task } = await ref.add!({ title: "Finish report" }, ctx);
+			assert.equal(task.completedAt, undefined);
+
+			const { task: movedDone } = await ref.update!({ id: task.id, status: "done" }, ctx);
+			assert.equal(typeof movedDone.completedAt, "number");
+			const stampedAt = movedDone.completedAt!;
+
+			await new Promise((resolve) => setTimeout(resolve, 15));
+			const { task: editedDone } = await ref.update!({ id: task.id, title: "Finish Q4 report" }, ctx);
+			assert.equal(editedDone.completedAt, stampedAt);
+			assert.ok(editedDone.updatedAt > stampedAt);
+
+			const { task: reopened } = await ref.update!({ id: task.id, status: "in_progress" }, ctx);
+			assert.equal(reopened.completedAt, undefined);
+		});
+	} finally {
+		await ks.close();
+	}
+});

@@ -86,6 +86,7 @@ export const Task = obj({
 	sessionId: opt(SessionId),
 	createdAt: EpochMs,
 	updatedAt: EpochMs,
+	completedAt: opt(EpochMs),
 });
 export type Task = Static<typeof Task>;
 

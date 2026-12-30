@@ -319,13 +319,20 @@ export default defineFacet((host) => {
 						const idx = list.findIndex((item) => item.id === args.id);
 						if (idx === -1) throw taskNotFound(args.id);
 						const prev = list[idx]!;
+						const now = Date.now() as EpochMs;
+						const nextStatus = args.status ?? prev.status;
 						const next: Task = {
 							...prev,
 							...(args.title !== undefined ? { title: args.title.trim() || prev.title } : {}),
 							...(args.status !== undefined ? { status: args.status } : {}),
 							...(args.useJjWorkspace !== undefined ? { useJjWorkspace: args.useJjWorkspace } : {}),
-							updatedAt: Date.now() as EpochMs,
+							updatedAt: now,
 						};
+						if (nextStatus === "done") {
+							if (prev.status !== "done") next.completedAt = now;
+						} else {
+							delete next.completedAt;
+						}
 						setOrDelete(next, "notes", args.notes);
 						setOrDelete(next, "assignee", args.assignee);
 						setOrDelete(next, "sourceRef", args.sourceRef);
@@ -441,6 +448,7 @@ export default defineFacet((host) => {
 							...(wsPath ? { jjWorkspacePath: wsPath } : {}),
 							updatedAt: Date.now() as EpochMs,
 						};
+						delete next.completedAt;
 						updated = next;
 						const copy = [...list];
 						copy[idx] = next;
@@ -508,6 +516,7 @@ export default defineFacet((host) => {
 							...(wsPath ? { jjWorkspacePath: wsPath } : {}),
 							updatedAt: Date.now() as EpochMs,
 						};
+						delete next.completedAt;
 						updated = next;
 						const copy = [...list];
 						copy[idx] = next;
@@ -616,12 +625,14 @@ function setOrDelete<K extends "notes" | "assignee" | "sourceRef" | "targetRepo"
 function createTask(input: TaskInput, now: EpochMs): Task {
 	const targetRepo = input.targetRepo?.trim();
 	const repoHasJj = targetRepo ? existsSync(join(targetRepo, ".jj")) : false;
+	const status = input.status ?? "todo";
 	const task: Task = {
 		id: uuidv7() as TaskId,
 		title: input.title.trim(),
-		status: input.status ?? "todo",
+		status,
 		createdAt: now,
 		updatedAt: now,
+		...(status === "done" ? { completedAt: now } : {}),
 	};
 	const notes = input.notes?.trim();
 	if (notes) task.notes = notes;
