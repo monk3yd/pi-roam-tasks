@@ -803,156 +803,330 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 															</div>
 														</form>
 													) : (
-														<>
-															<div className={styles.cardMain}>
-																{hasMetaBand && (
-																	<div className={styles.cardMeta}>
-																		<div className={styles.cardMetaLeft}>
-																			{showPriority && (
-																				<span
-																					className={`${styles.priorityMark} ${task.priority === "high" ? styles.priorityHigh : styles.priorityLow}`}
-																					title={
-																						task.priority === "high"
-																							? t("priorityHigh")
-																							: t("priorityLow")
-																					}
-																				>
-																					<span
-																						className={styles.priorityDot}
-																						aria-hidden="true"
-																					/>
-																					<span>
-																						{task.priority === "high"
-																							? t("priorityHigh")
-																							: t("priorityLow")}
-																					</span>
-																				</span>
-																			)}
-																			{showPriority && (repoLabel || showSource) && (
-																				<span className={styles.metaSep} aria-hidden="true">
-																					·
-																				</span>
-																			)}
-																			{repoLabel && (
-																				<span className={styles.metaRepo} title={task.targetRepo}>
-																					{repoLabel}
-																				</span>
-																			)}
-																			{repoLabel && showSource && (
-																				<span className={styles.metaSep} aria-hidden="true">
-																					·
-																				</span>
-																			)}
-																			{showSource && task.source && (
-																				<span className={styles.metaSource}>
-																					{sourceBadge(task.source)}
-																				</span>
-																			)}
-																		</div>
-																		{task.assignee && (
+														<div className={styles.cardMain}>
+															{hasMetaBand && (
+																<div className={styles.cardMeta}>
+																	<div className={styles.cardMetaLeft}>
+																		{showPriority && (
 																			<span
-																				className={styles.metaAssignee}
-																				title={`@${task.assignee}`}
+																				className={`${styles.priorityMark} ${task.priority === "high" ? styles.priorityHigh : styles.priorityLow}`}
+																				title={
+																					task.priority === "high"
+																						? t("priorityHigh")
+																						: t("priorityLow")
+																				}
 																			>
-																				@{task.assignee}
+																				<span className={styles.priorityDot} aria-hidden="true" />
+																				<span>
+																					{task.priority === "high"
+																						? t("priorityHigh")
+																						: t("priorityLow")}
+																				</span>
+																			</span>
+																		)}
+																		{showPriority && (repoLabel || showSource) && (
+																			<span className={styles.metaSep} aria-hidden="true">
+																				·
+																			</span>
+																		)}
+																		{repoLabel && (
+																			<span className={styles.metaRepo} title={task.targetRepo}>
+																				{repoLabel}
+																			</span>
+																		)}
+																		{repoLabel && showSource && (
+																			<span className={styles.metaSep} aria-hidden="true">
+																				·
+																			</span>
+																		)}
+																		{showSource && task.source && (
+																			<span className={styles.metaSource}>
+																				{sourceBadge(task.source)}
 																			</span>
 																		)}
 																	</div>
-																)}
+																	{task.assignee && (
+																		<span className={styles.metaAssignee} title={`@${task.assignee}`}>
+																			@{task.assignee}
+																		</span>
+																	)}
+																</div>
+															)}
 
-																<p
-																	className={`${styles.cardTitle} ${isDone ? styles.cardTitleDone : ""}`}
-																	title={task.title.length > 72 ? task.title : undefined}
-																>
-																	{task.title}
-																</p>
+															<p
+																className={`${styles.cardTitle} ${isDone ? styles.cardTitleDone : ""}`}
+																title={task.title.length > 72 ? task.title : undefined}
+															>
+																{task.title}
+															</p>
 
-																{task.notes && (
-																	<>
-																		<button
-																			type="button"
-																			className={styles.cardNotesToggle}
-																			aria-expanded={expandedNotes.has(task.id)}
-																			data-task-notes-toggle={task.id}
-																			onPointerDown={(event) => event.stopPropagation()}
-																			onMouseDown={(event) => event.stopPropagation()}
-																			onClick={(event) => {
-																				event.stopPropagation();
-																				toggleNotes(task.id);
-																			}}
-																		>
-																			<DescriptionIcon />
-																			<span>{t("addNotes")}</span>
-																			{expandedNotes.has(task.id) ? (
-																				<ExpandLessIcon />
-																			) : (
-																				<ExpandMoreIcon />
-																			)}
-																		</button>
-																		{expandedNotes.has(task.id) && (
-																			<Text className={styles.cardNotes} data-task-notes={task.id}>
-																				{task.notes}
-																			</Text>
+															{task.notes && (
+																<>
+																	<button
+																		type="button"
+																		className={styles.cardNotesToggle}
+																		aria-expanded={expandedNotes.has(task.id)}
+																		data-task-notes-toggle={task.id}
+																		onPointerDown={(event) => event.stopPropagation()}
+																		onMouseDown={(event) => event.stopPropagation()}
+																		onClick={(event) => {
+																			event.stopPropagation();
+																			toggleNotes(task.id);
+																		}}
+																	>
+																		<DescriptionIcon />
+																		<span>{t("addNotes")}</span>
+																		{expandedNotes.has(task.id) ? (
+																			<ExpandLessIcon />
+																		) : (
+																			<ExpandMoreIcon />
 																		)}
-																	</>
-																)}
+																	</button>
+																	{expandedNotes.has(task.id) && (
+																		<Text className={styles.cardNotes} data-task-notes={task.id}>
+																			{task.notes}
+																		</Text>
+																	)}
+																</>
+															)}
 
-																{hasFooter && (
-																	<div className={styles.cardFooter}>
-																		<div className={styles.cardContext}>
-																			{task.jjWorkspaceName ? (
-																				<JjWorkspaceBadge
-																					label={t("openRepoDiffs", task.jjWorkspaceName)}
-																					repoName={repoLabel}
-																					sessionParts={sessionParts}
-																					side={side}
-																					task={task}
-																				/>
-																			) : task.useJjWorkspace ? (
-																				<span className={styles.jjWsStatic} title={t("jjPending")}>
-																					<CallSplitIcon />
-																					<span>{t("jjPending")}</span>
-																				</span>
-																			) : null}
-																			{task.sessionId ? (
-																				<a
-																					className={styles.sessionLink}
-																					aria-label={t(
-																						"openSession",
-																						shortSessionId(task.sessionId),
-																					)}
-																					title={t("openSession", task.sessionId)}
-																					href={links.href({
-																						kind: "workspace",
-																						workspace: task.sessionId,
-																					})}
-																					onPointerDown={(event) => event.stopPropagation()}
-																					onMouseDown={(event) => event.stopPropagation()}
-																					onClick={(event) => event.stopPropagation()}
+															{hasFooter && (
+																<div className={styles.cardFooter}>
+																	<div className={styles.cardContext}>
+																		{task.jjWorkspaceName ? (
+																			<JjWorkspaceBadge
+																				label={t("openRepoDiffs", task.jjWorkspaceName)}
+																				repoName={repoLabel}
+																				sessionParts={sessionParts}
+																				side={side}
+																				task={task}
+																			/>
+																		) : task.useJjWorkspace ? (
+																			<span className={styles.jjWsStatic} title={t("jjPending")}>
+																				<CallSplitIcon />
+																				<span>{t("jjPending")}</span>
+																			</span>
+																		) : null}
+																		{task.sessionId ? (
+																			<a
+																				className={styles.sessionLink}
+																				aria-label={t(
+																					"openSession",
+																					shortSessionId(task.sessionId),
+																				)}
+																				title={t("openSession", task.sessionId)}
+																				href={links.href({
+																					kind: "workspace",
+																					workspace: task.sessionId,
+																				})}
+																				onPointerDown={(event) => event.stopPropagation()}
+																				onMouseDown={(event) => event.stopPropagation()}
+																				onClick={(event) => event.stopPropagation()}
+																			>
+																				<LinkIcon />
+																			</a>
+																		) : null}
+																	</div>
+
+																	{write !== undefined && (
+																		<div className={styles.cardActions}>
+																			{offerMerge && (
+																				<Popover.Root
+																					open={isConfirmingMerge}
+																					onOpenChange={(open) => {
+																						if (!open && isMerging) return;
+																						setMergeConfirmId(open ? task.id : null);
+																					}}
 																				>
-																					<LinkIcon />
-																				</a>
-																			) : null}
-																		</div>
+																					<Popover.Trigger
+																						render={
+																							<IconButton
+																								type="button"
+																								hierarchy="tertiary"
+																								density="compact"
+																								className={`${styles.mergeBtn} ${mergeSent ? styles.mergeBtnSent : ""}`}
+																								aria-label={
+																									mergeSent
+																										? t("approveMergeSent")
+																										: t("approveMerge")
+																								}
+																								title={
+																									mergeSent
+																										? t("approveMergeSent")
+																										: t("approveMerge")
+																								}
+																								data-task-merge-button={task.id}
+																								data-task-merge-sent={
+																									mergeSent ? task.id : undefined
+																								}
+																								disabled={action.pending}
+																								onPointerDown={(event) =>
+																									event.stopPropagation()
+																								}
+																								onMouseDown={(event) => event.stopPropagation()}
+																								onDragStart={(event) => {
+																									event.preventDefault();
+																									event.stopPropagation();
+																								}}
+																								onClick={(event) => event.stopPropagation()}
+																							/>
+																						}
+																					>
+																						{mergeSent ? <CheckIcon /> : <GitMergeIcon />}
+																					</Popover.Trigger>
+																					<Popover.Portal>
+																						<Popover.Positioner
+																							align="end"
+																							side="bottom"
+																							sideOffset={6}
+																						>
+																							<Popover.Popup
+																								className={styles.mergePopover}
+																								role="alertdialog"
+																								aria-label={t("approveMergeConfirmTitle")}
+																								data-task-merge-confirm={task.id}
+																								onPointerDown={(event) =>
+																									event.stopPropagation()
+																								}
+																								onMouseDown={(event) => event.stopPropagation()}
+																								onKeyDown={(event) => {
+																									if (event.key === "Escape") {
+																										event.preventDefault();
+																										event.stopPropagation();
+																										setMergeConfirmId(null);
+																									}
+																								}}
+																							>
+																								<Popover.Title
+																									className={styles.mergeConfirmTitle}
+																								>
+																									{t("approveMergeConfirmTitle")}
+																								</Popover.Title>
+																								<div className={styles.mergeConfirmMeta}>
+																									<div className={styles.mergeMetaRow}>
+																										<span className={styles.mergeMetaKey}>
+																											Session
+																										</span>
+																										<span
+																											className={styles.mergeMetaVal}
+																											title={task.sessionId}
+																										>
+																											{shortSessionId(task.sessionId ?? "")}
+																										</span>
+																									</div>
+																									{task.jjWorkspaceName ? (
+																										<div className={styles.mergeMetaRow}>
+																											<span className={styles.mergeMetaKey}>
+																												Workspace
+																											</span>
+																											<span
+																												className={styles.mergeMetaVal}
+																												title={
+																													task.jjWorkspacePath ??
+																													task.jjWorkspaceName
+																												}
+																											>
+																												{shortJjWorkspaceLabel(
+																													task.jjWorkspaceName,
+																													repoLabel,
+																												)}
+																											</span>
+																										</div>
+																									) : null}
+																								</div>
+																								<Popover.Description
+																									className={styles.mergeConfirmHint}
+																								>
+																									{t("approveMergeConfirmHint")}
+																								</Popover.Description>
+																								<div className={styles.mergeConfirmActions}>
+																									<Button
+																										type="button"
+																										hierarchy="tertiary"
+																										density="compact"
+																										data-task-merge-cancel={task.id}
+																										disabled={isMerging}
+																										onClick={(event) => {
+																											event.stopPropagation();
+																											setMergeConfirmId(null);
+																										}}
+																									>
+																										{t("cancel")}
+																									</Button>
+																									<Button
+																										type="button"
+																										hierarchy="primary"
+																										semantic="positive"
+																										density="compact"
+																										data-task-merge-submit={task.id}
+																										disabled={action.pending}
+																										pending={isMerging}
+																										onClick={(event) => {
+																											event.stopPropagation();
+																											void handleConfirmMerge(task);
+																										}}
+																									>
+																										{isMerging
+																											? t("approveMergeSending")
+																											: t("approveMergeConfirmAction")}
+																									</Button>
+																								</div>
+																							</Popover.Popup>
+																						</Popover.Positioner>
+																					</Popover.Portal>
+																				</Popover.Root>
+																			)}
 
-																		{write !== undefined && (
-																			<div className={styles.cardActions}>
-																				{canStart && (
-																					<div className={styles.startGroup}>
-																						<Tooltip.Root>
-																							<Tooltip.Trigger
+																			{canStart && (
+																				<div className={styles.startGroup}>
+																					<Tooltip.Root>
+																						<Tooltip.Trigger
+																							render={
+																								<IconButton
+																									type="button"
+																									hierarchy="tertiary"
+																									density="compact"
+																									className={styles.startPrimary}
+																									aria-label={startLabel}
+																									title={startLabel}
+																									data-task-delegate={task.id}
+																									data-delegating={
+																										isDelegating ? "true" : undefined
+																									}
+																									disabled={action.pending}
+																									onPointerDown={(event) =>
+																										event.stopPropagation()
+																									}
+																									onMouseDown={(event) =>
+																										event.stopPropagation()
+																									}
+																									onClick={(event) => {
+																										event.stopPropagation();
+																										void handleStart(task);
+																									}}
+																								/>
+																							}
+																						>
+																							<CallSplitIcon />
+																						</Tooltip.Trigger>
+																						<Tooltip.Portal>
+																							<Tooltip.Positioner sideOffset={6}>
+																								<Tooltip.Popup>{startLabel}</Tooltip.Popup>
+																							</Tooltip.Positioner>
+																						</Tooltip.Portal>
+																					</Tooltip.Root>
+																					{coordinatorAvailable && (
+																						<Menu.Root>
+																							<Menu.Trigger
 																								render={
 																									<IconButton
 																										type="button"
 																										hierarchy="tertiary"
 																										density="compact"
-																										className={styles.startPrimary}
-																										aria-label={startLabel}
-																										title={startLabel}
-																										data-task-delegate={task.id}
-																										data-delegating={
-																											isDelegating ? "true" : undefined
-																										}
+																										className={styles.startTrigger}
+																										aria-label={t("startOptions")}
+																										title={t("startOptions")}
+																										data-task-start-menu={task.id}
 																										disabled={action.pending}
 																										onPointerDown={(event) =>
 																											event.stopPropagation()
@@ -960,317 +1134,141 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																										onMouseDown={(event) =>
 																											event.stopPropagation()
 																										}
-																										onClick={(event) => {
-																											event.stopPropagation();
-																											void handleStart(task);
-																										}}
+																										onClick={(event) =>
+																											event.stopPropagation()
+																										}
 																									/>
 																								}
 																							>
-																								<CallSplitIcon />
-																							</Tooltip.Trigger>
-																							<Tooltip.Portal>
-																								<Tooltip.Positioner sideOffset={6}>
-																									<Tooltip.Popup>{startLabel}</Tooltip.Popup>
-																								</Tooltip.Positioner>
-																							</Tooltip.Portal>
-																						</Tooltip.Root>
-																						{coordinatorAvailable && (
-																							<Menu.Root>
-																								<Menu.Trigger
-																									render={
-																										<IconButton
-																											type="button"
-																											hierarchy="tertiary"
-																											density="compact"
-																											className={styles.startTrigger}
-																											aria-label={t("startOptions")}
-																											title={t("startOptions")}
-																											data-task-start-menu={task.id}
-																											disabled={action.pending}
-																											onPointerDown={(event) =>
-																												event.stopPropagation()
-																											}
-																											onMouseDown={(event) =>
-																												event.stopPropagation()
-																											}
-																											onClick={(event) =>
-																												event.stopPropagation()
-																											}
-																										/>
-																									}
-																								>
-																									<ExpandMoreIcon />
-																								</Menu.Trigger>
-																								<Menu.Portal>
-																									<Menu.Positioner align="end" sideOffset={4}>
-																										<Menu.Popup>
-																											{inSession ? (
-																												<Menu.Item
-																													closeOnClick
-																													data-task-coordinator={task.id}
-																													icon={<CallSplitIcon />}
-																													onClick={() =>
-																														void handleDispatchCoordinator(
-																															task,
-																														)
-																													}
-																												>
-																													{t("dispatchCoordinator")}
-																												</Menu.Item>
-																											) : (
-																												<Menu.Item
-																													closeOnClick
-																													data-task-standalone={task.id}
-																													icon={<SmartToyIcon />}
-																													onClick={() =>
-																														void handleDelegate(task)
-																													}
-																												>
-																													{t("standaloneSession")}
-																												</Menu.Item>
-																											)}
-																										</Menu.Popup>
-																									</Menu.Positioner>
-																								</Menu.Portal>
-																							</Menu.Root>
-																						)}
-																					</div>
-																				)}
-
-																				<Menu.Root>
-																					<Menu.Trigger
-																						render={
-																							<IconButton
-																								type="button"
-																								hierarchy="tertiary"
-																								density="compact"
-																								className={styles.quietIconBtn}
-																								aria-label={t("cardActions")}
-																								title={t("cardActions")}
-																								data-task-menu={task.id}
-																								disabled={action.pending}
-																								onPointerDown={(event) =>
-																									event.stopPropagation()
-																								}
-																								onMouseDown={(event) => event.stopPropagation()}
-																								onClick={(event) => event.stopPropagation()}
-																							/>
-																						}
-																					>
-																						<MoreHorizIcon />
-																					</Menu.Trigger>
-																					<Menu.Portal>
-																						<Menu.Positioner align="end" sideOffset={4}>
-																							<Menu.Popup>
-																								{prevStatus && (
-																									<Menu.Item
-																										closeOnClick
-																										data-task-move-left={task.id}
-																										icon={<ChevronLeftIcon />}
-																										onClick={() =>
-																											handleMoveStatus(task, prevStatus)
-																										}
-																									>
-																										{t(
-																											"moveToColumn",
-																											t(STATUS_LABEL_KEYS[prevStatus]),
+																								<ExpandMoreIcon />
+																							</Menu.Trigger>
+																							<Menu.Portal>
+																								<Menu.Positioner align="end" sideOffset={4}>
+																									<Menu.Popup>
+																										{inSession ? (
+																											<Menu.Item
+																												closeOnClick
+																												data-task-coordinator={task.id}
+																												icon={<CallSplitIcon />}
+																												onClick={() =>
+																													void handleDispatchCoordinator(
+																														task,
+																													)
+																												}
+																											>
+																												{t("dispatchCoordinator")}
+																											</Menu.Item>
+																										) : (
+																											<Menu.Item
+																												closeOnClick
+																												data-task-standalone={task.id}
+																												icon={<SmartToyIcon />}
+																												onClick={() =>
+																													void handleDelegate(task)
+																												}
+																											>
+																												{t("standaloneSession")}
+																											</Menu.Item>
 																										)}
-																									</Menu.Item>
-																								)}
-																								{nextStatus && (
-																									<Menu.Item
-																										closeOnClick
-																										data-task-move-right={task.id}
-																										icon={<ChevronRightIcon />}
-																										onClick={() =>
-																											handleMoveStatus(task, nextStatus)
-																										}
-																									>
-																										{t(
-																											"moveToColumn",
-																											t(STATUS_LABEL_KEYS[nextStatus]),
-																										)}
-																									</Menu.Item>
-																								)}
-																								{(prevStatus || nextStatus) && (
-																									<Menu.Separator />
-																								)}
-																								<Menu.Item
-																									closeOnClick
-																									data-task-edit={task.id}
-																									icon={<EditIcon />}
-																									onClick={() => startEdit(task)}
-																								>
-																									{t("edit")}
-																								</Menu.Item>
-																								{isClosed && task.jjWorkspaceName && (
-																									<Menu.Item
-																										closeOnClick
-																										data-task-cleanup-ws={task.id}
-																										icon={<CallSplitIcon />}
-																										onClick={() => handleCleanupWs(task)}
-																									>
-																										{t("cleanWorkspace")}
-																									</Menu.Item>
-																								)}
-																								<Menu.Separator />
-																								<Menu.Item
-																									closeOnClick
-																									className={styles.menuItemDanger}
-																									data-task-remove={task.id}
-																									icon={<DeleteIcon />}
-																									onClick={() => handleRemove(task)}
-																								>
-																									{t("remove")}
-																								</Menu.Item>
-																							</Menu.Popup>
-																						</Menu.Positioner>
-																					</Menu.Portal>
-																				</Menu.Root>
-																			</div>
-																		)}
-																	</div>
-																)}
-															</div>
+																									</Menu.Popup>
+																								</Menu.Positioner>
+																							</Menu.Portal>
+																						</Menu.Root>
+																					)}
+																				</div>
+																			)}
 
-															{offerMerge && (
-																<div className={styles.reviewBar}>
-																	<Popover.Root
-																		open={isConfirmingMerge}
-																		onOpenChange={(open) => {
-																			if (!open && isMerging) return;
-																			setMergeConfirmId(open ? task.id : null);
-																		}}
-																	>
-																		<Popover.Trigger
-																			render={
-																				<Button
-																					type="button"
-																					hierarchy="tertiary"
-																					density="compact"
-																					className={styles.mergeBtn}
-																					aria-label={t("approveMerge")}
-																					title={t("approveMergeConfirmHint")}
-																					data-task-merge-button={task.id}
-																					disabled={action.pending}
-																					iconStart={<TaskAltIcon />}
-																					onPointerDown={(event) => event.stopPropagation()}
-																					onMouseDown={(event) => event.stopPropagation()}
-																					onDragStart={(event) => {
-																						event.preventDefault();
-																						event.stopPropagation();
-																					}}
-																					onClick={(event) => event.stopPropagation()}
-																				>
-																					{t("approveMerge")}
-																				</Button>
-																			}
-																		/>
-																		<Popover.Portal>
-																			<Popover.Positioner align="start" side="bottom" sideOffset={6}>
-																				<Popover.Popup
-																					className={styles.mergePopover}
-																					role="alertdialog"
-																					aria-label={t("approveMergeConfirmTitle")}
-																					data-task-merge-confirm={task.id}
-																					onPointerDown={(event) => event.stopPropagation()}
-																					onMouseDown={(event) => event.stopPropagation()}
-																					onKeyDown={(event) => {
-																						if (event.key === "Escape") {
-																							event.preventDefault();
-																							event.stopPropagation();
-																							setMergeConfirmId(null);
-																						}
-																					}}
-																				>
-																					<Popover.Title className={styles.mergeConfirmTitle}>
-																						{t("approveMergeConfirmTitle")}
-																					</Popover.Title>
-																					<div className={styles.mergeConfirmMeta}>
-																						<div className={styles.mergeMetaRow}>
-																							<span className={styles.mergeMetaKey}>
-																								Session
-																							</span>
-																							<span
-																								className={styles.mergeMetaVal}
-																								title={task.sessionId}
-																							>
-																								{shortSessionId(task.sessionId ?? "")}
-																							</span>
-																						</div>
-																						{task.jjWorkspaceName ? (
-																							<div className={styles.mergeMetaRow}>
-																								<span className={styles.mergeMetaKey}>
-																									Workspace
-																								</span>
-																								<span
-																									className={styles.mergeMetaVal}
-																									title={
-																										task.jjWorkspacePath ??
-																										task.jjWorkspaceName
-																									}
-																								>
-																									{shortJjWorkspaceLabel(
-																										task.jjWorkspaceName,
-																										repoLabel,
-																									)}
-																								</span>
-																							</div>
-																						) : null}
-																					</div>
-																					<Popover.Description className={styles.mergeConfirmHint}>
-																						{t("approveMergeConfirmHint")}
-																					</Popover.Description>
-																					<div className={styles.mergeConfirmActions}>
-																						<Button
+																			<Menu.Root>
+																				<Menu.Trigger
+																					render={
+																						<IconButton
 																							type="button"
 																							hierarchy="tertiary"
 																							density="compact"
-																							data-task-merge-cancel={task.id}
-																							disabled={isMerging}
-																							onClick={(event) => {
-																								event.stopPropagation();
-																								setMergeConfirmId(null);
-																							}}
-																						>
-																							{t("cancel")}
-																						</Button>
-																						<Button
-																							type="button"
-																							hierarchy="primary"
-																							semantic="positive"
-																							density="compact"
-																							data-task-merge-submit={task.id}
+																							className={styles.quietIconBtn}
+																							aria-label={t("cardActions")}
+																							title={t("cardActions")}
+																							data-task-menu={task.id}
 																							disabled={action.pending}
-																							pending={isMerging}
-																							onClick={(event) => {
-																								event.stopPropagation();
-																								void handleConfirmMerge(task);
-																							}}
-																						>
-																							{isMerging
-																								? t("approveMergeSending")
-																								: t("approveMergeConfirmAction")}
-																						</Button>
-																					</div>
-																				</Popover.Popup>
-																			</Popover.Positioner>
-																		</Popover.Portal>
-																	</Popover.Root>
-
-																	{mergeSent ? (
-																		<span
-																			className={styles.mergeSentTag}
-																			data-task-merge-sent={task.id}
-																		>
-																			<CheckIcon />
-																			{t("approveMergeSent")}
-																		</span>
-																	) : null}
+																							onPointerDown={(event) => event.stopPropagation()}
+																							onMouseDown={(event) => event.stopPropagation()}
+																							onClick={(event) => event.stopPropagation()}
+																						/>
+																					}
+																				>
+																					<MoreHorizIcon />
+																				</Menu.Trigger>
+																				<Menu.Portal>
+																					<Menu.Positioner align="end" sideOffset={4}>
+																						<Menu.Popup>
+																							{prevStatus && (
+																								<Menu.Item
+																									closeOnClick
+																									data-task-move-left={task.id}
+																									icon={<ChevronLeftIcon />}
+																									onClick={() =>
+																										handleMoveStatus(task, prevStatus)
+																									}
+																								>
+																									{t(
+																										"moveToColumn",
+																										t(STATUS_LABEL_KEYS[prevStatus]),
+																									)}
+																								</Menu.Item>
+																							)}
+																							{nextStatus && (
+																								<Menu.Item
+																									closeOnClick
+																									data-task-move-right={task.id}
+																									icon={<ChevronRightIcon />}
+																									onClick={() =>
+																										handleMoveStatus(task, nextStatus)
+																									}
+																								>
+																									{t(
+																										"moveToColumn",
+																										t(STATUS_LABEL_KEYS[nextStatus]),
+																									)}
+																								</Menu.Item>
+																							)}
+																							{(prevStatus || nextStatus) && <Menu.Separator />}
+																							<Menu.Item
+																								closeOnClick
+																								data-task-edit={task.id}
+																								icon={<EditIcon />}
+																								onClick={() => startEdit(task)}
+																							>
+																								{t("edit")}
+																							</Menu.Item>
+																							{isClosed && task.jjWorkspaceName && (
+																								<Menu.Item
+																									closeOnClick
+																									data-task-cleanup-ws={task.id}
+																									icon={<CallSplitIcon />}
+																									onClick={() => handleCleanupWs(task)}
+																								>
+																									{t("cleanWorkspace")}
+																								</Menu.Item>
+																							)}
+																							<Menu.Separator />
+																							<Menu.Item
+																								closeOnClick
+																								className={styles.menuItemDanger}
+																								data-task-remove={task.id}
+																								icon={<DeleteIcon />}
+																								onClick={() => handleRemove(task)}
+																							>
+																								{t("remove")}
+																							</Menu.Item>
+																						</Menu.Popup>
+																					</Menu.Positioner>
+																				</Menu.Portal>
+																			</Menu.Root>
+																		</div>
+																	)}
 																</div>
 															)}
-														</>
+														</div>
 													)}
 												</li>
 											);
@@ -1282,6 +1280,26 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 				})}
 			</div>
 		</div>
+	);
+}
+
+function GitMergeIcon() {
+	return (
+		<svg
+			aria-hidden="true"
+			fill="none"
+			height="14"
+			stroke="currentColor"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			strokeWidth="2"
+			viewBox="0 0 24 24"
+			width="14"
+		>
+			<circle cx="18" cy="18" r="3" />
+			<circle cx="6" cy="6" r="3" />
+			<path d="M6 21V9a9 9 0 0 0 9 9" />
+		</svg>
 	);
 }
 

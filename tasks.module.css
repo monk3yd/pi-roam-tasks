@@ -689,60 +689,40 @@
 	color: var(--semantic-color-icon-negative);
 }
 
-/* ---------- Review Approve & Merge bar + Popover confirm ---------- */
-
-.reviewBar {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	padding: 7px 12px;
-	border-top: 1px solid var(--semantic-color-border-edge);
-	background: var(--semantic-color-background-fill-ghost-positive);
-	border-bottom-left-radius: var(--semantic-dimension-radius-medium, 8px);
-	border-bottom-right-radius: var(--semantic-dimension-radius-medium, 8px);
-	min-width: 0;
-}
+/* ---------- Review Approve & Merge icon action + Popover confirm ---------- */
 
 .mergeBtn {
-	height: 24px;
-	min-height: 24px;
-	padding-inline: 8px;
-	font-size: 0.76rem;
-	font-weight: 500;
-	gap: 5px;
-	white-space: nowrap;
-	color: var(--semantic-color-text-positive);
-	border: 1px solid color-mix(in oklch, var(--semantic-color-border-positive) 45%, transparent);
-	background: transparent;
+	width: var(--tasks-control-size);
+	height: var(--tasks-control-size);
+	min-width: var(--tasks-control-size);
+	min-height: var(--tasks-control-size);
+	padding: 0;
+	box-sizing: border-box;
+	border-radius: var(--semantic-dimension-radius-medium, 6px);
+	border: 1px solid var(--semantic-color-border-edge);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-icon-secondary);
+	transition:
+		color 120ms ease,
+		border-color 120ms ease,
+		background-color 120ms ease;
 }
 
 .mergeBtn:hover {
+	color: var(--semantic-color-icon-positive);
+	border-color: color-mix(in oklch, var(--semantic-color-border-positive) 60%, transparent);
 	background: var(--semantic-color-background-fill-ghost-positive-hover);
-	border-color: var(--semantic-color-border-positive);
+}
+
+.mergeBtnSent {
+	color: var(--semantic-color-icon-positive);
+	border-color: color-mix(in oklch, var(--semantic-color-border-positive) 45%, transparent);
+	background: var(--semantic-color-background-fill-ghost-positive);
 }
 
 .mergeBtn svg {
-	width: 13px;
-	height: 13px;
-	color: var(--semantic-color-icon-positive);
-}
-
-.mergeSentTag {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 0.72rem;
-	font-weight: 500;
-	color: var(--semantic-color-text-positive);
-	white-space: nowrap;
-	flex-shrink: 0;
-}
-
-.mergeSentTag svg {
-	width: 12px;
-	height: 12px;
+	width: 14px;
+	height: 14px;
 }
 
 .quietIconBtn::before {
@@ -760,6 +740,11 @@
 	inline-size: 16px;
 	block-size: 22px;
 	border-radius: 0;
+}
+
+.mergeBtn::before {
+	inline-size: var(--tasks-control-size);
+	block-size: var(--tasks-control-size);
 }
 
 .jjWsLink:hover > svg {

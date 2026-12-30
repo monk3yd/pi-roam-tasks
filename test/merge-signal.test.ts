@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import {
@@ -80,5 +81,24 @@ describe("merge-signal", () => {
 	it("shortens long session ids for compact confirmation display", () => {
 		assert.equal(shortSessionId(SESSION), "01900000");
 		assert.equal(shortSessionId("short-id"), "short-id");
+	});
+
+	it("renders Approve PR & merge as an icon-only button with tooltip/aria-label and alertdialog confirm", () => {
+		const webSrc = readFileSync(new URL("../web.tsx", import.meta.url), "utf8");
+		const messagesSrc = readFileSync(new URL("../messages.ts", import.meta.url), "utf8");
+		assert.match(messagesSrc, /approveMerge:\s*"Approve PR & merge"/);
+		assert.match(messagesSrc, /approveMergeSent:\s*"Merge order sent"/);
+
+		const triggerStart = webSrc.indexOf("data-task-merge-button={task.id}");
+		assert.ok(triggerStart > 0, "expected merge trigger button");
+		const triggerSlice = webSrc.slice(Math.max(0, triggerStart - 900), triggerStart + 1200);
+		assert.match(triggerSlice, /<IconButton/);
+		assert.match(triggerSlice, /aria-label=\{\s*mergeSent\s*\?\s*t\("approveMergeSent"\)\s*:\s*t\("approveMerge"\)/);
+		assert.match(triggerSlice, /title=\{\s*mergeSent\s*\?\s*t\("approveMergeSent"\)\s*:\s*t\("approveMerge"\)/);
+		assert.match(triggerSlice, /<GitMergeIcon \/>/);
+		assert.match(triggerSlice, /<CheckIcon \/>/);
+		assert.doesNotMatch(triggerSlice, />\{t\("approveMerge"\)\}</);
+		assert.doesNotMatch(webSrc, /styles\.reviewBar/);
+		assert.match(webSrc, /role="alertdialog"[\s\S]{0,200}data-task-merge-confirm=\{task\.id\}/);
 	});
 });

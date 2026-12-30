@@ -55,9 +55,9 @@ export const messages = tasksPlugin.messages({
 		priorityHigh: "High",
 		priorityLow: "Low",
 		jjPending: "jj ws",
-		approveMerge: "Approve & merge",
+		approveMerge: "Approve PR & merge",
 		approveMergeSending: "Sending…",
-		approveMergeSent: "Merge sent",
+		approveMergeSent: "Merge order sent",
 		approveMergeConfirmTitle: "Approve PR & merge?",
 		approveMergeConfirmAction: "Send merge order",
 		approveMergeConfirmHint:
@@ -133,9 +133,9 @@ export const messages = tasksPlugin.messages({
 		priorityHigh: "Hoch",
 		priorityLow: "Niedrig",
 		jjPending: "jj ws",
-		approveMerge: "Freigeben & mergen",
+		approveMerge: "PR freigeben & mergen",
 		approveMergeSending: "Sendet…",
-		approveMergeSent: "Merge gesendet",
+		approveMergeSent: "Merge-Befehl gesendet",
 		approveMergeConfirmTitle: "PR freigeben & mergen?",
 		approveMergeConfirmAction: "Merge-Befehl senden",
 		approveMergeConfirmHint:
