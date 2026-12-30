@@ -8,12 +8,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	constant,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	PI_WORKSPACE,
 	SelectionList,
 	type SessionId,
 	until,
 } from "@earendil-works/pi-roam/v1";
+import { SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { type KindServer, kindServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { AllTaskLists, TaskListKind } from "../contract.ts";
 import { createJjWorkspace } from "../jj-workspace.ts";
@@ -69,6 +72,7 @@ it("lets a Viewer read tasks, not mutate them", async () => {
 		assert.equal(ref.update, undefined);
 		assert.equal(ref.remove, undefined);
 		assert.equal(ref.delegate, undefined);
+		assert.equal(ref.approveAndMerge, undefined);
 		const items = await until(ref.tasks!, (rows) => rows.length === 1, within("seeded task", ctx));
 		assert.equal(items[0]?.title, "Seeded task");
 	});
@@ -291,5 +295,58 @@ it("reuses an unpersisted valid colocated workspace for the same task on dispatc
 		if (prev === undefined) delete globals[bridgeSym];
 		else globals[bridgeSym] = prev;
 		rmSync(tempRoot, { recursive: true, force: true });
+	}
+});
+
+it("validates approveAndMerge requires review status, linked sessionId, send permission, and handles unreachable sessions", async () => {
+	const allowedSession = "01a00000-0000-7000-8000-0000000000aa" as SessionId;
+	const deniedSession = "01a00000-0000-7000-8000-0000000000bb" as SessionId;
+
+	const mockAccess = {
+		name: "test.session-access-mock",
+		facet: defineFacet((host) => {
+			host.serve(SessionAccess, (({ session }: { session: SessionId }) => ({
+				answer: constant(
+					session === deniedSession
+						? { role: "viewer", ticks: ["read"] }
+						: { role: "participant", ticks: ["read", "send"] },
+				),
+			})) as never);
+		}),
+	};
+
+	const ks = await kindServer({ name: tasksPlugin.name, root: ROOT, server: tasksServer }, TaskListKind, context, [
+		mockAccess as never,
+	]);
+	try {
+		const ann = await ks.person("Ann");
+		const list = await ks.thingIn(ks.pi, "Merge board");
+		await ks.role(ks.pi, list, { kind: "person", person: ann.person }, "participant");
+		await ks.holding(ann, ks.pi, list, async (ref, ctx) => {
+			const { task } = await ref.add!({ title: "Ship feature" }, ctx);
+
+			// Not in review
+			await assert.rejects(() => ref.approveAndMerge!({ id: task.id, requestId: "req-1" }, ctx), /review/i);
+
+			// In review without sessionId
+			await ref.update!({ id: task.id, status: "review" }, ctx);
+			await assert.rejects(() => ref.approveAndMerge!({ id: task.id, requestId: "req-2" }, ctx), /linked session/i);
+
+			// Denied send permission
+			await ref.update!({ id: task.id, sessionId: deniedSession }, ctx);
+			await assert.rejects(() => ref.approveAndMerge!({ id: task.id, requestId: "req-3" }, ctx), /may not send/i);
+
+			// Unreachable worker session fails gracefully and leaves task in review
+			await ref.update!({ id: task.id, sessionId: allowedSession }, ctx);
+			await assert.rejects(
+				() => ref.approveAndMerge!({ id: task.id, requestId: "req-4" }, ctx),
+				/could not send merge order/i,
+			);
+
+			const items = await until(ref.tasks!, () => true, within("tasks after failed merge order", ctx));
+			assert.equal(items.find((item) => item.id === task.id)?.status, "review");
+		});
+	} finally {
+		await ks.close();
 	}
 });

@@ -128,6 +128,13 @@ export const DelegateArgs = obj({
 });
 export type DelegateArgs = Static<typeof DelegateArgs>;
 
+/** Arguments for ordering a task's linked session/thread to approve the PR and merge. */
+export const ApproveMergeArgs = obj({
+	id: TaskId,
+	requestId: str({ min: 1, max: 200 }),
+});
+export type ApproveMergeArgs = Static<typeof ApproveMergeArgs>;
+
 /** A task list's main view (`monk3yd.tasks.list`). */
 export const TaskListView = tasksPlugin.view("list");
 
@@ -165,6 +172,8 @@ export const TaskListKind = tasksPlugin.thing("list", {
 		),
 		/** Safely forgets and deletes a clean colocated jj workspace attached to a task. */
 		cleanupWorkspace: method(obj({ id: TaskId }), obj({ task: Task, removedPath: union([str(), nul()]) })),
+		/** Orders the task's linked session/thread to verify CI, approve/squash-merge the PR, sync main, clean up its jj workspace, and mark the task done. */
+		approveAndMerge: method(ApproveMergeArgs, obj({ task: Task, session: SessionId })),
 	},
 	ticks: {
 		read: {
@@ -174,7 +183,16 @@ export const TaskListKind = tasksPlugin.thing("list", {
 		},
 		write: {
 			label: messages.message("tickWrite"),
-			gives: ["read", "add", "update", "remove", "delegate", "dispatchToCoordinator", "cleanupWorkspace"],
+			gives: [
+				"read",
+				"add",
+				"update",
+				"remove",
+				"delegate",
+				"dispatchToCoordinator",
+				"cleanupWorkspace",
+				"approveAndMerge",
+			],
 			atLeast: participant,
 		},
 	},

@@ -58,6 +58,7 @@ import {
 } from "./contract.ts";
 import { TasksPane, tasksPaneRoute } from "./contract.web.ts";
 import { TasksTile } from "./home-tile.tsx";
+import { canOfferMergeSignal, dispatchConfirmedMerge, shortSessionId } from "./merge-signal.ts";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { resolveJjWorkspaceDiffOpener } from "./repo-diff-link.ts";
@@ -224,6 +225,9 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 	const [showAbandoned, setShowAbandoned] = useState(false);
 
 	const [delegatingId, setDelegatingId] = useState<string | null>(null);
+	const [mergeConfirmId, setMergeConfirmId] = useState<string | null>(null);
+	const [mergingId, setMergingId] = useState<string | null>(null);
+	const [mergeSentIds, setMergeSentIds] = useState<ReadonlySet<string>>(() => new Set());
 	const [editingId, setEditingId] = useState<string | null>(null);
 	const [editTitle, setEditTitle] = useState("");
 	const [editNotes, setEditNotes] = useState("");
@@ -356,9 +360,30 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 		void action.run((ctx) => write.cleanupWorkspace({ id: task.id }, ctx));
 	}
 
+	async function handleConfirmMerge(task: Task) {
+		if (write === undefined) return;
+		setMergingId(task.id);
+		try {
+			await dispatchConfirmedMerge(mergeConfirmId, task, async () => {
+				const result = await action.run((ctx) => write.approveAndMerge({ id: task.id, requestId: uuidv7() }, ctx));
+				if (result.kind === "done") {
+					setMergeConfirmId(null);
+					setMergeSentIds((prev) => {
+						const next = new Set(prev);
+						next.add(task.id);
+						return next;
+					});
+				}
+			});
+		} finally {
+			setMergingId(null);
+		}
+	}
+
 	function handleRemove(task: Task) {
 		if (write === undefined) return;
 		if (editingId === task.id) setEditingId(null);
+		if (mergeConfirmId === task.id) setMergeConfirmId(null);
 		void action.run((ctx) => write.remove({ id: task.id }, ctx));
 	}
 
@@ -625,6 +650,10 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 											const isDone = task.status === "done";
 											const isClosed = isDone || task.status === "abandoned";
 											const isDelegating = delegatingId === task.id;
+											const isConfirmingMerge = mergeConfirmId === task.id;
+											const isMerging = mergingId === task.id;
+											const mergeSent = mergeSentIds.has(task.id);
+											const offerMerge = write !== undefined && canOfferMergeSignal(task);
 											const startLabel = isDelegating ? t("delegating") : defaultStartHint;
 											const isEditing = editingId === task.id && write !== undefined;
 											return (
@@ -821,6 +850,124 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																			</Text>
 																		)}
 																	</>
+																)}
+																{offerMerge && (
+																	<div className={styles.mergeSection}>
+																		{isConfirmingMerge ? (
+																			<div
+																				className={styles.mergeConfirm}
+																				role="alertdialog"
+																				aria-label={t("approveMergeConfirmTitle")}
+																				data-task-merge-confirm={task.id}
+																				onKeyDown={(event) => {
+																					if (event.key === "Escape") {
+																						event.preventDefault();
+																						event.stopPropagation();
+																						setMergeConfirmId(null);
+																					}
+																				}}
+																			>
+																				<Text className={styles.mergeConfirmTitle}>
+																					{t("approveMergeConfirmTitle")}
+																				</Text>
+																				<div className={styles.mergeConfirmMeta}>
+																					<span title={task.sessionId}>
+																						{t(
+																							"approveMergeTargetSession",
+																							shortSessionId(task.sessionId!),
+																						)}
+																					</span>
+																					{task.jjWorkspaceName ? (
+																						<span
+																							title={
+																								task.jjWorkspacePath ?? task.jjWorkspaceName
+																							}
+																						>
+																							{t(
+																								"approveMergeTargetWorkspace",
+																								task.jjWorkspaceName,
+																							)}
+																						</span>
+																					) : null}
+																				</div>
+																				<Text className={styles.mergeConfirmHint}>
+																					{t("approveMergeConfirmHint")}
+																				</Text>
+																				<div className={styles.mergeConfirmActions}>
+																					<Button
+																						type="button"
+																						hierarchy="tertiary"
+																						density="compact"
+																						data-task-merge-cancel={task.id}
+																						disabled={isMerging}
+																						onPointerDown={(event) => event.stopPropagation()}
+																						onMouseDown={(event) => event.stopPropagation()}
+																						onClick={(event) => {
+																							event.stopPropagation();
+																							setMergeConfirmId(null);
+																						}}
+																					>
+																						{t("cancel")}
+																					</Button>
+																					<Button
+																						type="button"
+																						hierarchy="primary"
+																						density="compact"
+																						data-task-merge-submit={task.id}
+																						disabled={action.pending}
+																						pending={isMerging}
+																						onPointerDown={(event) => event.stopPropagation()}
+																						onMouseDown={(event) => event.stopPropagation()}
+																						onClick={(event) => {
+																							event.stopPropagation();
+																							void handleConfirmMerge(task);
+																						}}
+																					>
+																						{isMerging
+																							? t("approveMergeSending")
+																							: t("approveMergeConfirmAction")}
+																					</Button>
+																				</div>
+																			</div>
+																		) : (
+																			<div className={styles.mergeRow}>
+																				<Button
+																					type="button"
+																					hierarchy="secondary"
+																					density="compact"
+																					className={styles.mergeBtn}
+																					aria-label={t("approveMerge")}
+																					title={t("approveMergeConfirmHint")}
+																					data-task-merge-button={task.id}
+																					disabled={action.pending}
+																					iconStart={<TaskAltIcon />}
+																					onPointerDown={(event) => event.stopPropagation()}
+																					onMouseDown={(event) => event.stopPropagation()}
+																					onDragStart={(event) => {
+																						event.preventDefault();
+																						event.stopPropagation();
+																					}}
+																					onClick={(event) => {
+																						event.stopPropagation();
+																						setMergeConfirmId(task.id);
+																					}}
+																				>
+																					{t("approveMerge")}
+																				</Button>
+																				{mergeSent ? (
+																					<Chip.Root
+																						variant="soft"
+																						density="compact"
+																						semantic="positive"
+																					>
+																						<Chip.Label data-task-merge-sent={task.id}>
+																							{t("approveMergeSent")}
+																						</Chip.Label>
+																					</Chip.Root>
+																				) : null}
+																			</div>
+																		)}
+																	</div>
 																)}
 															</div>
 

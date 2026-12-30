@@ -367,6 +367,63 @@
 	white-space: nowrap;
 }
 
+.mergeSection {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.mergeRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.mergeBtn {
+	align-self: flex-start;
+}
+
+.mergeConfirm {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 12px;
+	border-radius: 8px;
+	border: 1px solid var(--semantic-color-border-accent, rgba(91, 141, 239, 0.55));
+	background: var(--semantic-color-background-fill-secondary, rgba(128, 128, 128, 0.1));
+}
+
+.mergeConfirmTitle {
+	font: var(--semantic-typography-ui-primary);
+	font-size: 0.84rem;
+	font-weight: 600;
+}
+
+.mergeConfirmMeta {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.78rem;
+	opacity: 0.9;
+	overflow-wrap: anywhere;
+}
+
+.mergeConfirmHint {
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.78rem;
+	line-height: 1.4;
+	opacity: 0.8;
+}
+
+.mergeConfirmActions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
 .railBtn {
 	width: 100%;
 	justify-content: flex-start;

@@ -35,6 +35,7 @@ import {
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AllTaskLists,
+	type ApproveMergeArgs,
 	type DelegateArgs,
 	Task,
 	type TaskId,
@@ -43,6 +44,7 @@ import {
 	type TaskUpdate,
 } from "./contract.ts";
 import { cleanupJjWorkspace, createJjWorkspace, defaultReposRoot, discoverRepos } from "./jj-workspace.ts";
+import { formatMergeOrderPrompt } from "./merge-signal.ts";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 
@@ -536,6 +538,59 @@ export default defineFacet((host) => {
 						return copy;
 					}, ctx);
 					return { task: updated!, removedPath };
+				},
+
+				approveAndMerge: async ({ id, requestId }: ApproveMergeArgs, ctx: Ctx<PiRoamPrincipal>) => {
+					const principal = ctx.principal;
+					if (principal?.kind !== "person") {
+						throw forbidden("monk3yd.tasks: only a person can order a PR approval and merge", {
+							message: messages.message("onlyPersonDelegates"),
+						});
+					}
+
+					const currentList = await until(tasks.value, () => true, ctx);
+					const task = currentList.find((item) => item.id === id);
+					if (task === undefined) throw taskNotFound(id);
+					if (task.status !== "review") {
+						throw invalid("args", "monk3yd.tasks: approveAndMerge requires task status 'review'", {
+							message: messages.message("approveMergeOnlyReview"),
+						});
+					}
+					if (!task.sessionId) {
+						throw invalid("args", "monk3yd.tasks: approveAndMerge requires a linked sessionId", {
+							message: messages.message("approveMergeNeedsSession"),
+						});
+					}
+
+					const session = task.sessionId;
+					await assertCanSend(session, principal, ctx);
+
+					const answers = await until(given, () => true, ctx);
+					const listName = Object.hasOwn(answers, thing) ? answers[thing]!.name : "Task list";
+					const text = formatMergeOrderPrompt({ listId: thing, listName, task });
+
+					try {
+						await runtime.value.host.root(
+							async (root) =>
+								(await root.get(SessionControl, { session })).send(
+									{
+										text,
+										author: { kind: "person", person: principal.person, name: principal.name },
+										requestId: `${thing}:merge:${requestId}`,
+										whenBusy: "followUp",
+									},
+									root,
+								),
+							ctx,
+						);
+					} catch (err) {
+						const why = err instanceof Error ? err.message : String(err);
+						throw invalid("args", `monk3yd.tasks: could not send merge order to session ${session}: ${why}`, {
+							message: messages.message("approveMergeFailed", why),
+						});
+					}
+
+					return { task, session };
 				},
 			};
 			listHandles.set(thing, { tasks, delegate: impl.delegate });
