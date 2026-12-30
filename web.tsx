@@ -20,6 +20,7 @@ import {
 	ErrorLine,
 	ExpandLessIcon,
 	ExpandMoreIcon,
+	navigate,
 	SmartToyIcon,
 	TaskAltIcon,
 	type ThingViewProps,
@@ -29,6 +30,7 @@ import {
 	useHeld,
 	useLinks,
 	useMessages,
+	useRegistry,
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows } from "@earendil-works/pi-roam/v1/web/coding";
@@ -39,6 +41,7 @@ import {
 	SessionParts,
 	type SideCommandsProps,
 	sidePart,
+	useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type DragEvent, type FormEvent, type KeyboardEvent, useMemo, useState } from "react";
 import { TasksAppView } from "./app.tsx";
@@ -57,6 +60,7 @@ import { TasksPane, tasksPaneRoute } from "./contract.web.ts";
 import { TasksTile } from "./home-tile.tsx";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
+import { resolveJjWorkspaceDiffOpener } from "./repo-diff-link.ts";
 import styles from "./tasks.module.css";
 
 export const OpenTasksPaneCommand: Command = {
@@ -203,6 +207,8 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 	const write = held.can.write;
 	const action = useAction(held);
 	const links = useLinks();
+	const side = useSessionSide();
+	const sessionParts = useRegistry(SessionParts);
 	const { t } = useMessages(messages);
 
 	const [title, setTitle] = useState("");
@@ -765,9 +771,12 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 																		</Chip.Root>
 																	) : null}
 																	{task.jjWorkspaceName ? (
-																		<Chip.Root variant="outline" density="compact">
-																			<Chip.Label>jj: {task.jjWorkspaceName}</Chip.Label>
-																		</Chip.Root>
+																		<JjWorkspaceBadge
+																			label={t("openRepoDiffs", task.jjWorkspaceName)}
+																			sessionParts={sessionParts}
+																			side={side}
+																			task={task}
+																		/>
 																	) : task.useJjWorkspace ? (
 																		<Chip.Root variant="outline" density="compact">
 																			<Chip.Label>jj ws</Chip.Label>
@@ -975,5 +984,53 @@ function TaskListBoard({ held }: { readonly held: ThingViewProps<typeof TaskList
 				})}
 			</div>
 		</div>
+	);
+}
+
+function JjWorkspaceBadge({
+	task,
+	label,
+	side,
+	sessionParts,
+}: {
+	readonly task: Task;
+	readonly label: string;
+	readonly side: ReturnType<typeof useSessionSide>;
+	readonly sessionParts: readonly SessionPart[] | undefined;
+}) {
+	const name = task.jjWorkspaceName;
+	if (!name) return null;
+	const opener = resolveJjWorkspaceDiffOpener(task, { side, sessionParts, navigate });
+	if (!opener) {
+		return (
+			<Chip.Root variant="outline" density="compact">
+				<Chip.Label>jj: {name}</Chip.Label>
+			</Chip.Root>
+		);
+	}
+	return (
+		<button
+			type="button"
+			className={styles.jjWsLink}
+			draggable={false}
+			aria-label={label}
+			title={label}
+			data-task-jj-ws-link={task.id}
+			data-task-jj-ws-path={task.jjWorkspacePath}
+			onPointerDown={(event) => event.stopPropagation()}
+			onMouseDown={(event) => event.stopPropagation()}
+			onKeyDown={(event) => event.stopPropagation()}
+			onDragStart={(event) => {
+				event.preventDefault();
+				event.stopPropagation();
+			}}
+			onClick={(event) => {
+				event.stopPropagation();
+				opener();
+			}}
+		>
+			<CallSplitIcon />
+			<span>jj: {name}</span>
+		</button>
 	);
 }

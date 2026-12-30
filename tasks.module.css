@@ -326,6 +326,47 @@
 	text-decoration: none;
 }
 
+.jjWsLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	padding: 2px 8px;
+	border-radius: 999px;
+	border: 1px solid var(--semantic-color-border-primary, rgba(128, 128, 128, 0.35));
+	background: transparent;
+	color: inherit;
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.76rem;
+	line-height: 1.3;
+	cursor: pointer;
+	transition:
+		border-color 120ms ease,
+		background-color 120ms ease;
+}
+
+.jjWsLink:hover {
+	border-color: var(--semantic-color-border-accent, rgba(91, 141, 239, 0.65));
+	background: var(--semantic-color-background-fill-secondary, rgba(128, 128, 128, 0.12));
+}
+
+.jjWsLink:focus-visible {
+	outline: 2px solid var(--semantic-color-border-accent, rgba(91, 141, 239, 0.85));
+	outline-offset: 2px;
+}
+
+.jjWsLink > svg {
+	width: 12px;
+	height: 12px;
+	flex-shrink: 0;
+}
+
+.jjWsLink > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .railBtn {
 	width: 100%;
 	justify-content: flex-start;
