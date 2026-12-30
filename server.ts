@@ -48,11 +48,18 @@ import { formatMergeOrderPrompt } from "./merge-signal.ts";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 
-/** Each task list's ordered array of tasks: empty until tasks are added. */
+/** Each task list's ordered array of tasks: empty until tasks are added.
+ * v2 adds optional `completedAt` (lossless migration from v1). */
 const TasksValue = tasksPlugin.thingValue(TaskListKind, "tasks", {
-	version: 1,
+	version: 2,
 	schema: arr(Task),
 	empty: [],
+	migrate: (old, from) => {
+		if (from === 1 && Array.isArray(old)) {
+			return old as Task[];
+		}
+		return [];
+	},
 });
 
 const COORDINATOR_BRIDGE = Symbol.for("badlogic.coordinator.bridge");
